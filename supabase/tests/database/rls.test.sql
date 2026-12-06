@@ -17,8 +17,8 @@ select is(
 );
 
 -- Seed
-select is((select count(*)::int from public.agents), 13, 'seed has 13 agents');
-select is((select count(*)::int from public.agent_states), 13, 'seed has 13 agent states');
+select is((select count(*)::int from public.agents), 16, 'seed has 16 agents');
+select is((select count(*)::int from public.agent_states), 16, 'seed has 16 agent states');
 select is(
   (select count(*)::int from public.agents where is_manager),
   1,
@@ -34,7 +34,7 @@ select is(
 select is(
   (select array_agg(tablename::text order by tablename) from pg_publication_tables
    where pubname = 'supabase_realtime' and schemaname = 'public'),
-  array['actions', 'agent_states', 'llm_usage', 'reviews', 'settings', 'task_events', 'tasks'],
+  array['actions', 'agent_states', 'content_events', 'content_items', 'llm_usage', 'reviews', 'settings', 'task_events', 'tasks'],
   'realtime publishes the tables the UI subscribes to'
 );
 
@@ -75,8 +75,8 @@ reset role;
 -- authenticated user of the seeded org
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"bbbbbbbb-0000-4000-8000-000000000001","role":"authenticated","app_metadata":{"org_id":"00000000-0000-0000-0000-000000000001"}}';
-select is((select count(*)::int from public.agents), 13, 'member reads own org agents');
-select is((select count(*)::int from public.agent_states), 13, 'member reads own org agent states');
+select is((select count(*)::int from public.agents), 16, 'member reads own org agents');
+select is((select count(*)::int from public.agent_states), 16, 'member reads own org agent states');
 select is((select count(*)::int from public.tasks), 1, 'member only reads own org tasks');
 select lives_ok(
   $$update public.agent_states set activity = 'break' where agent_id = 'cs'$$,

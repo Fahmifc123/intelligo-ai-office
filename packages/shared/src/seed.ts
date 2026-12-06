@@ -25,7 +25,34 @@ export interface SeedOptions {
   agents?: readonly AgentConfig[];
   members?: readonly SeedMember[];
   knowledge?: readonly KnowledgeSeed[];
+  /** Class schedule rows for the content pipeline (Fase 10); default is one sample class. */
+  classes?: readonly ClassSeed[];
 }
+
+export interface ClassSeed {
+  id: string;
+  namaKelas: string;
+  tanggalMulai: string;
+  jadwal: string;
+  hargaNormal: number;
+  promo: string | null;
+  mentor: string;
+  linkDaftar: string;
+}
+
+/** Placeholder class for local development and demos (CONTOH = example data). */
+export const SAMPLE_CLASSES: readonly ClassSeed[] = [
+  {
+    id: '00000000-0000-4000-8000-00000000c001',
+    namaKelas: 'Bootcamp Data Science Batch 22 (CONTOH)',
+    tanggalMulai: '2027-01-11',
+    jadwal: 'Senin, Rabu, Jumat 19.00-21.00 WIB',
+    hargaNormal: 7500000,
+    promo: 'Diskon 50% untuk 5 pendaftar pertama',
+    mentor: 'Mentor praktisi (CONTOH)',
+    linkDaftar: 'https://intelligo.id/daftar',
+  },
+];
 
 const sqlString = (value: string): string => `'${value.replaceAll("'", "''")}'`;
 
@@ -64,6 +91,13 @@ export function generateSeedSql(options: SeedOptions): string {
 
   const members = options.members ?? DEV_MEMBERS;
   const knowledge = options.knowledge ?? KNOWLEDGE_SEED;
+  const classes = options.classes ?? SAMPLE_CLASSES;
+  const classValues = classes
+    .map(
+      (c) =>
+        `  (${sqlString(c.id)}::uuid, ${org}, ${sqlString(c.namaKelas)}, ${sqlString(c.tanggalMulai)}::date, ${sqlString(c.jadwal)}, ${c.hargaNormal}, ${c.promo === null ? 'null' : sqlString(c.promo)}, ${sqlString(c.mentor)}, ${sqlString(c.linkDaftar)})`,
+    )
+    .join(',\n');
   const knowledgeValues = knowledge
     .map(
       (doc) =>
@@ -123,6 +157,15 @@ on conflict (email) do nothing;
 insert into public.knowledge_docs (id, org_id, title, content, tags)
 values
 ${knowledgeValues}
+on conflict (id) do nothing;
+`
+      : ''
+  }${
+    classes.length > 0
+      ? `
+insert into public.class_schedule (id, org_id, nama_kelas, tanggal_mulai, jadwal, harga_normal, promo, mentor, link_daftar)
+values
+${classValues}
 on conflict (id) do nothing;
 `
       : ''

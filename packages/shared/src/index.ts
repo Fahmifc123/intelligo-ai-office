@@ -14,3 +14,4 @@ export * from './tasks';
 export * from './actions';
 export * from './leads';
 export * from './analysis';
+export * from './content';

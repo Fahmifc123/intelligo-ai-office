@@ -61,7 +61,7 @@ writeFileSync(
     modelWork: env.MODEL_WORK,
     monthlyTokenBudget: env.MONTHLY_TOKEN_BUDGET,
     members,
-    ...(env.SEED_SAMPLE_KNOWLEDGE ? {} : { knowledge: [] }),
+    ...(env.SEED_SAMPLE_KNOWLEDGE ? {} : { knowledge: [], classes: [] }),
   }),
 );
 console.log(`Seed produksi ditulis ke ${outPath} (${members.length} anggota).`);

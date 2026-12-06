@@ -161,9 +161,41 @@ const agentInputs: AgentConfigInput[] = [
       'Akhiri dengan submit_result berisi daftar slide (judul dan link gambar), caption, dan jadwal yang direncanakan.',
     ],
   },
+  {
+    id: 'scout',
+    name: 'Bayu',
+    role: 'Trend Scout',
+    focus: 'Mengumpulkan sinyal tren harian (YouTube, Reddit) sebagai inspirasi konten Instagram.',
+    deskId: 'd-0-3',
+    tools: withCore(['search_knowledge']),
+    idleLines: ['Pantau tren YouTube', 'Catat hook yang naik', 'Rangkum topik viral'],
+    appearance: { shirt: '#4d7c0f', hair: '#1c1410', skin: '#d7a27c' },
+  },
+  {
+    id: 'qa',
+    name: 'Sari',
+    role: 'QA Reviewer',
+    focus:
+      'Memeriksa poster dan caption: tanggal, harga, mentor, dan link harus cocok dengan jadwal kelas.',
+    deskId: 'd-1-3',
+    tools: withCore(['search_knowledge']),
+    idleLines: ['Cek ejaan caption', 'Cocokkan harga dan tanggal', 'Periksa kontras poster'],
+    appearance: { shirt: '#9333ea', hair: '#24160f', skin: '#f0c4a0' },
+  },
+  {
+    id: 'publisher',
+    name: 'Dewi',
+    role: 'Publisher',
+    focus:
+      'Memposting konten yang sudah disetujui Fahmi ke Instagram, tidak pernah sebelum approval.',
+    deskId: 'd-3-3',
+    tools: withCore(['list_tasks']),
+    idleLines: ['Cek antrean tayang', 'Pastikan sudah di-approve', 'Rekap link postingan'],
+    appearance: { shirt: '#be123c', hair: '#120d0a', skin: '#e5b28e' },
+  },
 ];
 
-/** The 13 AI agents of Intelligo AI Office, validated at import time. */
+/** The 16 AI agents of Intelligo AI Office, validated at import time. */
 export const agentsConfig: readonly AgentConfig[] = agentInputs.map((input) =>
   AgentConfig.parse(input),
 );
