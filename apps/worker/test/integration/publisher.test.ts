@@ -39,8 +39,10 @@ describe.skipIf(!hasTestDatabase)('publisher (database, mock Graph API)', () => 
       }),
       telegram: undefined,
     });
+    const [approved, scheduled] = handlers;
+    if (!approved || !scheduled) throw new Error('publisher harus punya dua tahap');
     return {
-      handlers,
+      handlers: [approved, scheduled] as const,
       runner: new ContentRunner({
         db: t.db,
         log: createTestLogger(),
@@ -64,7 +66,7 @@ describe.skipIf(!hasTestDatabase)('publisher (database, mock Graph API)', () => 
     const id = await insert('approved', true);
     const { runner: r, handlers } = runner(true);
     await t.db.query('update public.settings set dry_run = false');
-    expect(await r.tick(handlers[0]!)).toBe(true);
+    expect(await r.tick(handlers[0])).toBe(true);
     expect(mock.calls).toEqual([]);
     const item = await loadContent(t.db, id);
     expect(item?.status).toBe('posted');
@@ -80,7 +82,7 @@ describe.skipIf(!hasTestDatabase)('publisher (database, mock Graph API)', () => 
     const id = await insert('approved', true);
     await t.db.query('update public.settings set dry_run = false');
     const { runner: r, handlers } = runner(false);
-    expect(await r.tick(handlers[0]!)).toBe(true);
+    expect(await r.tick(handlers[0])).toBe(true);
     const posts = mock.calls.filter((c) => c.workflow.startsWith('graph:POST'));
     expect(posts.map((c) => c.workflow)).toEqual([
       'graph:POST 1789/media',
@@ -101,7 +103,7 @@ describe.skipIf(!hasTestDatabase)('publisher (database, mock Graph API)', () => 
     // Idempotent: running again for an already posted item publishes nothing.
     mock.calls.length = 0;
     await t.db.query(`update public.content_items set status = 'approved' where id = $1`, [id]);
-    expect(await r.tick(handlers[0]!)).toBe(true);
+    expect(await r.tick(handlers[0])).toBe(true);
     expect(mock.calls).toEqual([]);
     expect((await loadContent(t.db, id))?.status).toBe('posted');
   });
@@ -111,14 +113,14 @@ describe.skipIf(!hasTestDatabase)('publisher (database, mock Graph API)', () => 
     await t.db.query('update public.settings set dry_run = false');
     const { runner: r, handlers } = runner(false);
     for (let i = 0; i < 3; i++) {
-      await r.tick(handlers[0]!);
+      await r.tick(handlers[0]);
       await t.db.query('update public.content_items set retry_at = null where id = $1', [id]);
     }
     expect(mock.calls).toEqual([]);
     expect((await loadContent(t.db, id))?.status).toBe('failed');
     // Items waiting for approval are never even claimed by the publisher.
     const waiting = await insert('awaiting_approval', false);
-    expect(await r.tick(handlers[0]!)).toBe(false);
+    expect(await r.tick(handlers[0])).toBe(false);
     expect((await loadContent(t.db, waiting))?.status).toBe('awaiting_approval');
   });
 
@@ -130,14 +132,14 @@ describe.skipIf(!hasTestDatabase)('publisher (database, mock Graph API)', () => 
     );
     await t.db.query('update public.settings set dry_run = false');
     const { runner: r, handlers } = runner(false);
-    await r.tick(handlers[0]!);
+    await r.tick(handlers[0]);
     expect((await loadContent(t.db, id))?.status).toBe('scheduled');
-    expect(await r.tick(handlers[1]!)).toBe(false);
+    expect(await r.tick(handlers[1])).toBe(false);
     await t.db.query(
       `update public.content_items set scheduled_at = now(), retry_at = now() where id = $1`,
       [id],
     );
-    expect(await r.tick(handlers[1]!)).toBe(true);
+    expect(await r.tick(handlers[1])).toBe(true);
     expect((await loadContent(t.db, id))?.status).toBe('posted');
     expect(mock.calls.map((c) => c.workflow)).toContain('graph:POST 1789/media_publish');
   });
