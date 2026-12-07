@@ -1,7 +1,11 @@
 import type { ContentStatus } from '@intelligo/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ContentRunner, type StageHandler } from '../../src/content/runner';
+import { applyApprovalDecision, openUiApproval } from '../../src/content/approval';
+import { demoHandlers } from '../../src/content/handlers/demo';
+import { gatekeeperHandler } from '../../src/content/handlers/gatekeeper';
 import { claimNext, loadContent, transition } from '../../src/content/store';
+import { MemoryMediaStore } from '../../src/media/store';
 import { createTestLogger } from '../../src/lib/log';
 import { createTestDatabase, TEST_ORG_ID, type TestDatabase } from '../helpers/db';
 import { hasTestDatabase } from '../helpers/env';
@@ -141,5 +145,66 @@ describe.skipIf(!hasTestDatabase)('content pipeline foundation (database)', () =
         expect(item?.review_notes).toContain('model tidak menjawab');
       }
     }
+  });
+
+  it('runs the demo pipeline from idea to awaiting approval; the first human decision wins', async () => {
+    const media = new MemoryMediaStore();
+    const handlers = [
+      ...demoHandlers(media, 0),
+      gatekeeperHandler(async (orgId, contentId) => {
+        await openUiApproval(t.db, orgId, contentId);
+        return ['ui'];
+      }),
+    ];
+    const runner = new ContentRunner({
+      db: t.db,
+      log: createTestLogger(),
+      orgId: TEST_ORG_ID,
+      handlers,
+    });
+    const [a, b] = [await insert('Promo Batch 22'), await insert('Tips belajar data')];
+    // Every role processes both items; order of roles does not matter for correctness.
+    for (let round = 0; round < 6; round++) {
+      await Promise.all(handlers.map((h) => runner.tick(h)));
+    }
+    for (const id of [a, b]) {
+      const item = await loadContent(t.db, id);
+      expect(item?.status).toBe('awaiting_approval');
+      expect(item?.asset_urls).toHaveLength(3);
+      expect(item?.caption).toContain('Rp 7.500.000');
+    }
+
+    const approval = async (id: string) =>
+      (
+        await t.db.query<{ id: string }>(
+          `select id::text from public.approvals where content_id = $1 and channel = 'ui' and closed_at is null`,
+          [id],
+        )
+      ).rows[0]?.id ?? '';
+    const decide = async (approvalId: string, decision: string, note?: string) => {
+      await t.db.query(
+        `update public.approvals set decision = $2, note = $3, decided_by = 'fahmi', decided_at = now() where id = $1`,
+        [approvalId, decision, note ?? null],
+      );
+      return applyApprovalDecision(t.db, createTestLogger(), approvalId);
+    };
+
+    // A: approved via the UI; a second decision on the same round is ignored.
+    const approvalA = await approval(a);
+    expect(await decide(approvalA, 'approve')).toBe('approved');
+    expect(await decide(approvalA, 'reject')).toBe('ignored');
+    const itemA = await loadContent(t.db, a);
+    expect(itemA?.status).toBe('approved');
+    expect(itemA?.approved_via).toBe('ui');
+    expect(itemA?.approved_at).not.toBeNull();
+
+    // B: revision goes back to the brief so design and caption are redone.
+    expect(await decide(await approval(b), 'revise', 'Ganti warna latar')).toBe(
+      'revision_requested',
+    );
+    const itemB = await loadContent(t.db, b);
+    expect(itemB?.status).toBe('briefed');
+    expect(itemB?.revision_count).toBe(1);
+    expect(itemB?.review_notes).toBe('Ganti warna latar');
   });
 });

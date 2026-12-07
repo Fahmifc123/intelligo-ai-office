@@ -84,6 +84,11 @@ export const WorkerEnv = z.object({
     z.url().optional(),
   ),
   SUPABASE_SERVICE_ROLE_KEY: optionalString,
+  /** Content pipeline (Fase 10): roles this process runs, e.g. "designer,copywriter"; default all. */
+  CONTENT_AGENTS: optionalString,
+  CONTENT_PIPELINE_ENABLED: BooleanFromString.default(true),
+  /** Pause between demo steps in scripted mode so the office animation is visible. */
+  CONTENT_DEMO_STEP_MS: z.coerce.number().int().nonnegative().default(800),
   /** Port for the health check endpoint (Fase 8). */
   HEALTH_PORT: z.coerce.number().int().positive().default(8787),
 });

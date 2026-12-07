@@ -167,6 +167,8 @@ export const FurnitureKind = z.enum([
   'sofa',
   'coffee_table',
   'plant',
+  /** Fase 10: Fahmi's Approval Desk for content waiting for a decision. */
+  'approval_desk',
 ]);
 
 export const Furniture = z.object({
@@ -354,6 +356,8 @@ export const SettingsRow = z.object({
   break_mode: z.boolean(),
   /** Visual style for generated posters (colors, tone, logo usage); empty = default guide. */
   brand_guide: z.string().default(''),
+  /** "Pause semua agen" for the content pipeline (Fase 10). */
+  content_paused: z.boolean().default(false),
   created_at: Timestamp,
   updated_at: Timestamp,
 });

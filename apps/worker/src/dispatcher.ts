@@ -6,7 +6,7 @@ import type { Logger } from './lib/log';
 export const DISPATCH_CHANNEL = 'intelligo_dispatch';
 
 const Notification = z.object({
-  kind: z.enum(['task', 'task_cancelled', 'action', 'office']),
+  kind: z.enum(['task', 'task_cancelled', 'action', 'office', 'content', 'approval']),
   id: z.string(),
 });
 export type DispatchNotification = z.infer<typeof Notification>;

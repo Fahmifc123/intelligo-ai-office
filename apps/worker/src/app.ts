@@ -2,6 +2,9 @@ import { parsePricingOverrides } from '@intelligo/shared';
 import type { WorkerEnv } from '@intelligo/shared/env';
 import type { Job, PgBoss } from 'pg-boss';
 import type { z } from 'zod';
+import { applyApprovalDecision, sweepApprovals } from './content/approval';
+import { createContentHandlers } from './content/handlers';
+import { ContentRunner } from './content/runner';
 import { Dispatcher, type DispatchNotification } from './dispatcher';
 import type { JobDeps } from './jobs/deps';
 import { handleActionDecision, handleExecuteAction, sweepActions } from './jobs/actions';
@@ -135,6 +138,12 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
     log.debug({ changed }, 'idle-tick');
   });
 
+  // Content pipeline (Fase 10): one loop per role, coordinated only through content_items.
+  const content = env.CONTENT_PIPELINE_ENABLED
+    ? new ContentRunner({ db, log, orgId, handlers: createContentHandlers(jobDeps) })
+    : undefined;
+  content?.start();
+
   const dispatcher = new Dispatcher(db, log, {
     onNotification: async (notification: DispatchNotification) => {
       switch (notification.kind) {
@@ -150,6 +159,13 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
         case 'action':
           await handleActionDecision(jobDeps, notification.id);
           break;
+        case 'content':
+          content?.wake();
+          break;
+        case 'approval':
+          await applyApprovalDecision(db, log, notification.id);
+          content?.wake();
+          break;
       }
     },
     sweep: async () => {
@@ -157,6 +173,7 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
       await sweepTasks(jobDeps);
       await sweepActions(jobDeps);
       await sweepWaitingParents(jobDeps);
+      await sweepApprovals(db, log);
     },
   });
   await dispatcher.start();
@@ -176,6 +193,7 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
       if (idleTimer) clearInterval(idleTimer);
       if (meetingTimer) clearTimeout(meetingTimer);
       await dispatcher.stop();
+      await content?.stop();
     },
   };
 }

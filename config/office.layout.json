@@ -283,6 +283,12 @@
       "kind": "plant",
       "rect": [0.4, 0.4, 0.4, 0.4],
       "height": 24
+    },
+    {
+      "id": "approval-desk",
+      "kind": "approval_desk",
+      "rect": [14.05, 10.6, 0.8, 0.7],
+      "height": 16
     }
   ],
   "windows": [
