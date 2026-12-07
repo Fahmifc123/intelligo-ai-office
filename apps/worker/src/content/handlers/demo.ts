@@ -1,7 +1,4 @@
-import { randomUUID } from 'node:crypto';
 import { ContentBrief, type ClassScheduleRow, type ContentItemRow } from '@intelligo/shared';
-import { placeholderPng } from '../../llm/image';
-import type { MediaStore } from '../../media/store';
 import type { StageContext, StageHandler, StageResult } from '../runner';
 import { activeClasses, loadClass } from '../store';
 
@@ -34,7 +31,8 @@ async function classFor(
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function demoHandlers(media: MediaStore, stepDelayMs: number): StageHandler[] {
+/** Strategist, copywriter, and reviewer stand-ins (the designer renders for real in both modes). */
+export function demoHandlers(stepDelayMs: number): StageHandler[] {
   const strategist: StageHandler = {
     role: 'strategist',
     from: 'idea',
@@ -65,31 +63,6 @@ export function demoHandlers(media: MediaStore, stepDelayMs: number): StageHandl
           pillar: item.pillar ?? 'bootcamp',
         },
         summary: `Brief siap: ${item.title}`,
-      };
-    },
-  };
-
-  const designer: StageHandler = {
-    role: 'designer',
-    from: 'briefed',
-    async process(item, ctx): Promise<StageResult> {
-      const brief = ContentBrief.parse(item.brief);
-      const urls: string[] = [];
-      for (const [index] of brief.slides.entries()) {
-        await ctx.progress(`Render slide ${index + 1} dari ${brief.slides.length}`);
-        await pause(stepDelayMs);
-        urls.push(
-          await media.upload(
-            `${ctx.orgId}/content/${item.id}/r${item.revision_count}-${index + 1}-${randomUUID().slice(0, 8)}.png`,
-            placeholderPng(index + 1),
-            'image/png',
-          ),
-        );
-      }
-      return {
-        to: 'designed',
-        patch: { asset_urls: urls },
-        summary: `${urls.length} slide selesai`,
       };
     },
   };
@@ -137,5 +110,5 @@ export function demoHandlers(media: MediaStore, stepDelayMs: number): StageHandl
     },
   };
 
-  return [strategist, designer, copywriter, reviewer];
+  return [strategist, copywriter, reviewer];
 }

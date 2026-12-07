@@ -14,6 +14,8 @@ export interface JobDeps {
   /** Carousel images (Fase 9). */
   images: ImageClient;
   media: MediaStore;
+  /** Content pipeline assets (bucket content-assets). */
+  contentMedia: MediaStore;
   env: WorkerEnv;
   log: Logger;
   prices: Readonly<Record<string, ModelPrice>>;

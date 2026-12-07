@@ -16,11 +16,12 @@ export class SupabaseMediaStore implements MediaStore {
   constructor(
     private readonly baseUrl: string,
     private readonly serviceKey: string,
+    private readonly bucket: string = MEDIA_BUCKET,
   ) {}
 
   async upload(path: string, bytes: Buffer, contentType: string): Promise<string> {
     const base = this.baseUrl.replace(/\/+$/, '');
-    const response = await fetch(`${base}/storage/v1/object/${MEDIA_BUCKET}/${path}`, {
+    const response = await fetch(`${base}/storage/v1/object/${this.bucket}/${path}`, {
       method: 'POST',
       headers: {
         authorization: `Bearer ${this.serviceKey}`,
@@ -36,7 +37,7 @@ export class SupabaseMediaStore implements MediaStore {
         `Upload gambar ke Supabase Storage gagal (HTTP ${response.status}).`,
       );
     }
-    return `${base}/storage/v1/object/public/${MEDIA_BUCKET}/${path}`;
+    return `${base}/storage/v1/object/public/${this.bucket}/${path}`;
   }
 
   async read(url: string): Promise<Buffer> {
@@ -79,8 +80,15 @@ class MissingMediaConfig implements MediaStore {
   }
 }
 
-export function createMediaStore(env: WorkerEnv): MediaStore {
+/** Public bucket for content pipeline assets (Fase 10). */
+export const CONTENT_BUCKET = 'content-assets';
+
+export function createMediaStore(env: WorkerEnv, bucket: string = MEDIA_BUCKET): MediaStore {
   if (!env.NEXT_PUBLIC_SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY)
     return new MissingMediaConfig();
-  return new SupabaseMediaStore(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+  return new SupabaseMediaStore(
+    env.NEXT_PUBLIC_SUPABASE_URL,
+    env.SUPABASE_SERVICE_ROLE_KEY,
+    bucket,
+  );
 }

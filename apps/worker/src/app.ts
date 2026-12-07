@@ -26,7 +26,7 @@ import type { HealthState } from './lib/health';
 import type { Logger } from './lib/log';
 import { createImageClient, type ImageClient } from './llm/image';
 import type { LlmClient } from './llm/types';
-import { createMediaStore, type MediaStore } from './media/store';
+import { CONTENT_BUCKET, createMediaStore, type MediaStore } from './media/store';
 import { applyOfficeMode, runIdleTick } from './office/office';
 import type { OfficeModeName, Rng } from './office/plan';
 import { ActionJob, ensureQueues, QUEUES, RunTaskJob, TaskJob } from './queues';
@@ -49,6 +49,7 @@ export interface WorkerDeps {
   /** Defaults from env (OpenAI Images / Supabase Storage, or scripted). */
   images?: ImageClient;
   media?: MediaStore;
+  contentMedia?: MediaStore;
   health: HealthState;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -70,6 +71,7 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
     llm: deps.llm,
     images: deps.images ?? createImageClient(env),
     media: deps.media ?? createMediaStore(env),
+    contentMedia: deps.contentMedia ?? createMediaStore(env, CONTENT_BUCKET),
     env,
     log,
     prices: parsePricingOverrides(env.MODEL_PRICING_JSON),

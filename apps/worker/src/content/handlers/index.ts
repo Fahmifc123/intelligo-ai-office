@@ -4,6 +4,7 @@ import { openApprovalChannels, telegramClient } from '../channels';
 import { createPublishProvider, publisherHandlers } from './publisher';
 import type { StageHandler } from '../runner';
 import { demoHandlers } from './demo';
+import { designerHandler } from './designer';
 import { gatekeeperHandler } from './gatekeeper';
 
 /** Roles this worker process runs (env CONTENT_AGENTS, comma separated; default all). */
@@ -31,8 +32,11 @@ export function createContentHandlers(deps: JobDeps): StageHandler[] {
       telegram: telegramClient(deps.env),
     }),
   ];
+  handlers.push(
+    designerHandler({ db: deps.db, env: deps.env, images: deps.images, media: deps.contentMedia }),
+  );
   if (deps.llm.mode === 'scripted') {
-    handlers.push(...demoHandlers(deps.media, deps.env.CONTENT_DEMO_STEP_MS));
+    handlers.push(...demoHandlers(deps.env.CONTENT_DEMO_STEP_MS));
   }
   const roles = enabledRoles(deps.env.CONTENT_AGENTS);
   return handlers.filter((h) => roles.has(h.role));

@@ -91,6 +91,7 @@ export interface ContentPatch {
   format?: string;
   idea?: unknown;
   brief?: unknown;
+  design?: unknown;
   class_id?: string | null;
   caption?: string | null;
   hashtags?: string[] | null;
@@ -100,13 +101,14 @@ export interface ContentPatch {
   review_notes?: string | null;
 }
 
-const JSON_COLUMNS = new Set(['idea', 'brief', 'post_ids']);
+const JSON_COLUMNS = new Set(['idea', 'brief', 'design', 'post_ids']);
 const PATCH_COLUMNS = new Set([
   'title',
   'pillar',
   'format',
   'idea',
   'brief',
+  'design',
   'class_id',
   'caption',
   'hashtags',

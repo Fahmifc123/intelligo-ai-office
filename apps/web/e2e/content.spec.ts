@@ -37,7 +37,8 @@ test('Fase 10: ide berjalan lewat agen sampai Meja Approval, lalu Fahmi approve'
 
   const card = page.getByTestId('content-card').filter({ hasText: title });
   await expect(card).toHaveAttribute('data-status', 'awaiting_approval', { timeout: 120_000 });
-  await expect(card.getByRole('img')).toHaveCount(3);
+  // Cover, content slides, and the call to action, rendered as real JPEGs.
+  await expect.poll(() => card.getByRole('img').count()).toBeGreaterThanOrEqual(4);
   await expect(card).toContainText('Rp 7.500.000');
   // Nothing is approved without Fahmi.
   expect(await status(title)).toBe('awaiting_approval');

@@ -3,6 +3,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ContentRunner, type StageHandler } from '../../src/content/runner';
 import { applyApprovalDecision, openUiApproval } from '../../src/content/approval';
 import { demoHandlers } from '../../src/content/handlers/demo';
+import { designerHandler } from '../../src/content/handlers/designer';
+import { ScriptedImageClient } from '../../src/llm/image';
+import { testEnv } from '../helpers/worker';
 import { gatekeeperHandler } from '../../src/content/handlers/gatekeeper';
 import { claimNext, loadContent, transition } from '../../src/content/store';
 import { MemoryMediaStore } from '../../src/media/store';
@@ -150,7 +153,13 @@ describe.skipIf(!hasTestDatabase)('content pipeline foundation (database)', () =
   it('runs the demo pipeline from idea to awaiting approval; the first human decision wins', async () => {
     const media = new MemoryMediaStore();
     const handlers = [
-      ...demoHandlers(media, 0),
+      ...demoHandlers(0),
+      designerHandler({
+        db: t.db,
+        env: testEnv(t.url),
+        images: new ScriptedImageClient(),
+        media,
+      }),
       gatekeeperHandler(async (orgId, contentId) => {
         await openUiApproval(t.db, orgId, contentId);
         return ['ui'];
@@ -170,7 +179,11 @@ describe.skipIf(!hasTestDatabase)('content pipeline foundation (database)', () =
     for (const id of [a, b]) {
       const item = await loadContent(t.db, id);
       expect(item?.status).toBe('awaiting_approval');
-      expect(item?.asset_urls).toHaveLength(3);
+      // Cover, at least two content slides, and the call to action.
+      expect(item?.asset_urls.length).toBeGreaterThanOrEqual(4);
+      expect(
+        item?.asset_urls.every((url) => media.files.get(url)?.contentType === 'image/jpeg'),
+      ).toBe(true);
       expect(item?.caption).toContain('Rp 7.500.000');
     }
 

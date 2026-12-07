@@ -155,6 +155,8 @@ export const ContentItemRow = z.object({
   status: ContentStatus,
   idea: z.unknown().nullable(),
   brief: z.unknown().nullable(),
+  /** Slide texts and colors written by the designer (checked by the QA reviewer). */
+  design: z.unknown().nullable().default(null),
   class_id: z.guid().nullable(),
   caption: z.string().nullable(),
   hashtags: z.array(z.string()).nullable(),

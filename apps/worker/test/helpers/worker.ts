@@ -41,6 +41,7 @@ export function jobDeps(
     llm,
     images: new ScriptedImageClient(),
     media: new MemoryMediaStore(),
+    contentMedia: new MemoryMediaStore(),
     env,
     log: createTestLogger(),
     prices: {},
