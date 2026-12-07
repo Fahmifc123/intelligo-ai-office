@@ -24,6 +24,8 @@ const BACKOFF_MS = [30_000, 120_000] as const;
 
 export interface StageResult {
   to: ContentStatus;
+  /** After a revision request: the stage that redoes the work (e.g. briefed or designed). */
+  then?: ContentStatus;
   patch?: ContentPatch;
   note?: string;
   /** Short line for the office bubble and the event feed. */
@@ -182,7 +184,12 @@ export class ContentRunner {
       return;
     }
     if (result.patch) await patchContent(db, item.id, result.patch);
-    const moved = await transition(db, item.id, handler.from, result.to, handler.role, result.note);
+    let moved = await transition(db, item.id, handler.from, result.to, handler.role, result.note);
+    // A revision request is routed straight back to the stage that has to redo its work.
+    if (moved?.status === 'revision_requested' && result.then) {
+      moved =
+        (await transition(db, item.id, 'revision_requested', result.then, handler.role)) ?? moved;
+    }
     if (moved) {
       await logContentEvent(db, {
         orgId,

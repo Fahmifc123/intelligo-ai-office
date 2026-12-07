@@ -31,7 +31,7 @@ async function classFor(
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Strategist, copywriter, and reviewer stand-ins (the designer renders for real in both modes). */
+/** Strategist and copywriter stand-ins (designer and reviewer checks run for real in both modes). */
 export function demoHandlers(stepDelayMs: number): StageHandler[] {
   const strategist: StageHandler = {
     role: 'strategist',
@@ -90,25 +90,5 @@ export function demoHandlers(stepDelayMs: number): StageHandler[] {
     },
   };
 
-  const reviewer: StageHandler = {
-    role: 'reviewer',
-    from: 'captioned',
-    async process(item, ctx): Promise<StageResult> {
-      await ctx.progress('Cek data terhadap jadwal kelas');
-      await pause(stepDelayMs);
-      const cls = await classFor(ctx, item);
-      const caption = item.caption ?? '';
-      const price = rupiah(cls?.harga_normal ?? null);
-      if (cls && !caption.includes(price)) {
-        return {
-          to: 'revision_requested',
-          note: `Harga di caption tidak sama dengan jadwal kelas (${price}).`,
-          summary: 'Minta revisi caption',
-        };
-      }
-      return { to: 'qa_passed', summary: 'Lolos QA' };
-    },
-  };
-
-  return [strategist, copywriter, reviewer];
+  return [strategist, copywriter];
 }

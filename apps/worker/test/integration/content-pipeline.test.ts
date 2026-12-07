@@ -4,6 +4,10 @@ import { ContentRunner, type StageHandler } from '../../src/content/runner';
 import { applyApprovalDecision, openUiApproval } from '../../src/content/approval';
 import { demoHandlers } from '../../src/content/handlers/demo';
 import { designerHandler } from '../../src/content/handlers/designer';
+import { copywriterHandler } from '../../src/content/handlers/copywriter';
+import { reviewerHandler } from '../../src/content/handlers/reviewer';
+import type { JsonRequest, LlmClient, LlmMessage } from '../../src/llm/types';
+import { ScriptedLlm } from '../../src/llm/scripted';
 import { ScriptedImageClient } from '../../src/llm/image';
 import { testEnv } from '../helpers/worker';
 import { gatekeeperHandler } from '../../src/content/handlers/gatekeeper';
@@ -160,6 +164,17 @@ describe.skipIf(!hasTestDatabase)('content pipeline foundation (database)', () =
         images: new ScriptedImageClient(),
         media,
       }),
+      reviewerHandler(
+        {
+          db: t.db,
+          env: testEnv(t.url),
+          llm: new ScriptedLlm({ turnDelayMs: 0 }),
+          log: createTestLogger(),
+          prices: {},
+          media,
+        },
+        false,
+      ),
       gatekeeperHandler(async (orgId, contentId) => {
         await openUiApproval(t.db, orgId, contentId);
         return ['ui'];
@@ -219,5 +234,85 @@ describe.skipIf(!hasTestDatabase)('content pipeline foundation (database)', () =
     expect(itemB?.status).toBe('briefed');
     expect(itemB?.revision_count).toBe(1);
     expect(itemB?.review_notes).toBe('Ganti warna latar');
+  });
+
+  it('live copywriter and reviewer validate model JSON, record usage, and fail closed', async () => {
+    const replies: unknown[] = [];
+    const fakeLlm: LlmClient = {
+      mode: 'live',
+      turn: () => Promise.reject(new Error('tidak dipakai')),
+      json: <T>(request: JsonRequest<T>) => {
+        const reply = replies.shift();
+        const parsed = request.schema.safeParse(reply);
+        const message = {
+          model: request.model,
+          usage: {
+            input_tokens: 100,
+            output_tokens: 50,
+            cache_read_input_tokens: 0,
+            cache_creation_input_tokens: 0,
+          },
+        } as unknown as LlmMessage;
+        return Promise.resolve(
+          parsed.success
+            ? { value: parsed.data, messages: [message] }
+            : { value: null, messages: [message], error: 'invalid' },
+        );
+      },
+    };
+    const id = await insert('Caption uji', 'designed');
+    await t.db.query(
+      `update public.content_items set brief = $2::jsonb, class_id = (select id from public.class_schedule limit 1) where id = $1`,
+      [
+        id,
+        JSON.stringify({
+          hooks: ['Hook'],
+          angle: 'Angle',
+          slides: [{ heading: 'A', body: '' }],
+          cta: 'Daftar',
+        }),
+      ],
+    );
+    const deps = {
+      db: t.db,
+      env: testEnv(t.url),
+      llm: fakeLlm,
+      log: createTestLogger(),
+      prices: {},
+    };
+    const copywriter = copywriterHandler(deps);
+    const runner = new ContentRunner({
+      db: t.db,
+      log: createTestLogger(),
+      orgId: TEST_ORG_ID,
+      handlers: [copywriter],
+    });
+
+    replies.push({
+      caption:
+        'Mau pindah karier ke data? Investasi Rp 7.500.000. Daftar di https://intelligo.id/daftar',
+      hashtags: ['#datascience', '#belajardata', '#intelligoid', '#bootcamp', '#bandung'],
+    });
+    expect(await runner.tick(copywriter)).toBe(true);
+    const item = await loadContent(t.db, id);
+    expect(item?.status).toBe('captioned');
+    expect(item?.hashtags).toHaveLength(5);
+    const usage = await t.db.query<{ n: number }>(
+      `select count(*)::int as n from public.llm_usage where agent_id = 'writer' and purpose = 'run' and task_id is null`,
+    );
+    expect(usage.rows[0]?.n).toBeGreaterThan(0);
+
+    // An invalid review reply never lets the item through.
+    const reviewer = reviewerHandler({ ...deps, media: new MemoryMediaStore() }, true);
+    replies.push({ passed: 'ya' });
+    await t.db.query(
+      `update public.content_items set design = null, asset_urls = '{}' where id = $1`,
+      [id],
+    );
+    expect(await runner.tick(reviewer)).toBe(true);
+    // The missing design data is already a deterministic QA failure: back to the designer.
+    const after = await loadContent(t.db, id);
+    expect(after?.status).toBe('briefed');
+    expect(after?.review_notes).toContain('Data desain tidak ada');
   });
 });
