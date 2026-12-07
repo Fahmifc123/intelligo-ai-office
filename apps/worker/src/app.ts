@@ -3,6 +3,7 @@ import type { WorkerEnv } from '@intelligo/shared/env';
 import type { Job, PgBoss } from 'pg-boss';
 import type { z } from 'zod';
 import { applyApprovalDecision, sweepApprovals } from './content/approval';
+import { announceDecision, remindStaleApprovals } from './content/channels';
 import { createContentHandlers } from './content/handlers';
 import { ContentRunner } from './content/runner';
 import { Dispatcher, type DispatchNotification } from './dispatcher';
@@ -162,10 +163,12 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
         case 'content':
           content?.wake();
           break;
-        case 'approval':
-          await applyApprovalDecision(db, log, notification.id);
+        case 'approval': {
+          const outcome = await applyApprovalDecision(db, log, notification.id);
+          await announceDecision(jobDeps, notification.id, outcome);
           content?.wake();
           break;
+        }
       }
     },
     sweep: async () => {
@@ -174,6 +177,7 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
       await sweepActions(jobDeps);
       await sweepWaitingParents(jobDeps);
       await sweepApprovals(db, log);
+      await remindStaleApprovals(jobDeps);
     },
   });
   await dispatcher.start();

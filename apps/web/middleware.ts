@@ -2,7 +2,8 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { isPreviewMode, isPreviewPath } from './lib/preview';
 
-const PUBLIC_PATHS = ['/login', '/auth/', '/api/health'];
+// /approval/ (email token) and /api/telegram (webhook secret) carry their own credentials.
+const PUBLIC_PATHS = ['/login', '/auth/', '/api/health', '/approval/', '/api/telegram'];
 
 /** Refreshes the Supabase session cookie and sends signed-out visitors to /login. */
 export async function middleware(request: NextRequest) {

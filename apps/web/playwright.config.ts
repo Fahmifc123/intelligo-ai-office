@@ -11,6 +11,14 @@ try {
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
 const E2E_N8N_SECRET = 'e2e-n8n-secret';
 const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
+/** Approval channels (Fase 10) point at the mock server; values are test-only. */
+const APPROVAL_ENV = {
+  TELEGRAM_BOT_TOKEN: 'e2e-bot-token',
+  TELEGRAM_ALLOWED_CHAT_ID: '777',
+  TELEGRAM_WEBHOOK_SECRET: 'e2e-telegram-secret',
+  TELEGRAM_API_BASE: 'http://127.0.0.1:5679/telegram',
+  APPROVAL_LINK_SECRET: 'e2e-approval-link-secret',
+};
 
 /**
  * End-to-end tests run against local Supabase (`pnpm db:start`), the worker in scripted LLM
@@ -52,6 +60,11 @@ export default defineConfig({
         DRY_RUN: 'false',
         N8N_BASE_URL: 'http://127.0.0.1:5679/webhook',
         N8N_WEBHOOK_SECRET: E2E_N8N_SECRET,
+        ...APPROVAL_ENV,
+        RESEND_API_KEY: 're_e2e',
+        RESEND_API_BASE: 'http://127.0.0.1:5679/resend',
+        APPROVER_EMAIL: 'fahmi@example.test',
+        PUBLIC_SITE_URL: baseURL,
       },
       url: 'http://127.0.0.1:8788/health',
       reuseExistingServer: true,
@@ -60,7 +73,7 @@ export default defineConfig({
     {
       // E2E_WEB_COMMAND='pnpm start' runs the suite against a production build (CSP, headers).
       command: process.env.E2E_WEB_COMMAND ?? 'pnpm dev',
-      env: { LLM_MODE: 'scripted' },
+      env: { LLM_MODE: 'scripted', ...APPROVAL_ENV },
       url: `${baseURL}/api/health`,
       reuseExistingServer: true,
       timeout: 120_000,

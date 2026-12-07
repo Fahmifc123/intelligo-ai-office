@@ -31,6 +31,12 @@ export const WebServerEnv = z.object({
     .default('low'),
   LLM_REFUSAL_FALLBACK: BooleanFromString.default(true),
   MODEL_PRICING_JSON: optionalString,
+  /** Approval channels (Fase 10): Telegram webhook and email confirmation pages. */
+  TELEGRAM_BOT_TOKEN: optionalString,
+  TELEGRAM_ALLOWED_CHAT_ID: optionalString,
+  TELEGRAM_WEBHOOK_SECRET: optionalString,
+  TELEGRAM_API_BASE: z.url().default('https://api.telegram.org'),
+  APPROVAL_LINK_SECRET: optionalString,
 });
 export type WebServerEnv = z.infer<typeof WebServerEnv>;
 
@@ -89,6 +95,20 @@ export const WorkerEnv = z.object({
   CONTENT_PIPELINE_ENABLED: BooleanFromString.default(true),
   /** Pause between demo steps in scripted mode so the office animation is visible. */
   CONTENT_DEMO_STEP_MS: z.coerce.number().int().nonnegative().default(800),
+  /** Approval channels (Fase 10). Each channel is used only when its variables are set. */
+  TELEGRAM_BOT_TOKEN: optionalString,
+  TELEGRAM_ALLOWED_CHAT_ID: optionalString,
+  TELEGRAM_API_BASE: z.url().default('https://api.telegram.org'),
+  RESEND_API_KEY: optionalString,
+  RESEND_API_BASE: z.url().default('https://api.resend.com'),
+  RESEND_FROM: z.string().default('Intelligo AI Office <onboarding@resend.dev>'),
+  APPROVER_EMAIL: optionalString,
+  APPROVAL_LINK_SECRET: optionalString,
+  /** Public web URL for links in approval emails, e.g. https://office.intelligo.id */
+  PUBLIC_SITE_URL: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.url().optional(),
+  ),
   /** Port for the health check endpoint (Fase 8). */
   HEALTH_PORT: z.coerce.number().int().positive().default(8787),
 });

@@ -1,6 +1,6 @@
 import { ContentRole } from '@intelligo/shared';
 import type { JobDeps } from '../../jobs/deps';
-import { openUiApproval } from '../approval';
+import { openApprovalChannels } from '../channels';
 import type { StageHandler } from '../runner';
 import { demoHandlers } from './demo';
 import { gatekeeperHandler } from './gatekeeper';
@@ -22,10 +22,7 @@ export function enabledRoles(value: string | undefined): Set<ContentRole> {
  */
 export function createContentHandlers(deps: JobDeps): StageHandler[] {
   const handlers: StageHandler[] = [
-    gatekeeperHandler(async (orgId, contentId) => {
-      await openUiApproval(deps.db, orgId, contentId);
-      return ['ui'];
-    }),
+    gatekeeperHandler((orgId, contentId) => openApprovalChannels(deps, orgId, contentId)),
   ];
   if (deps.llm.mode === 'scripted') {
     handlers.push(...demoHandlers(deps.media, deps.env.CONTENT_DEMO_STEP_MS));

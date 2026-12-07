@@ -74,6 +74,36 @@ export function startMockN8nServer(secret: string, port = 0, log = false): Promi
       if (req.method === 'DELETE') calls.length = 0;
       return send(200, calls);
     }
+    // Telegram Bot API and Resend stand-ins for the content approval channels (Fase 10).
+    const external = req.url?.match(/^\/(?:telegram\/bot[^/]+\/([A-Za-z]+)|resend\/(emails))$/);
+    if (req.method === 'POST' && external) {
+      const name = external[1] ? `telegram:${external[1]}` : 'resend:emails';
+      let rawExternal = '';
+      req.on('data', (chunk: Buffer) => {
+        rawExternal += chunk.toString('utf8');
+      });
+      req.on('end', () => {
+        let body: unknown;
+        try {
+          body = JSON.parse(rawExternal);
+        } catch {
+          body = rawExternal;
+        }
+        calls.push({
+          workflow: name,
+          body,
+          signatureValid: true,
+          receivedAt: new Date().toISOString(),
+        });
+        send(
+          200,
+          name.startsWith('telegram:')
+            ? { ok: true, result: { message_id: calls.length } }
+            : { id: `mock-${calls.length}` },
+        );
+      });
+      return;
+    }
     const match = req.url?.match(/^\/webhook\/([a-z-]+)$/);
     if (req.method !== 'POST' || !match?.[1]) return send(404, { error: 'not found' });
     const workflow = match[1];
