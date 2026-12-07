@@ -14,6 +14,8 @@ export const REALTIME_TABLES = [
   'actions',
   'reviews',
   'llm_usage',
+  'content_items',
+  'content_events',
 ] as const;
 
 export type RealtimeStatus = 'connecting' | 'live' | 'offline';

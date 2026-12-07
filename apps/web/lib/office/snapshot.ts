@@ -4,6 +4,10 @@ import type { z } from 'zod';
 import {
   ActionRow,
   AGENT_SUMMARY_COLUMNS,
+  ClassScheduleRow,
+  ContentEventRow,
+  ContentItemRow,
+  MAX_CONTENT_EVENTS,
   AgentStateRow,
   AgentSummary,
   LlmUsageRow,
@@ -42,7 +46,19 @@ export function startOfTodayWib(now = new Date()): string {
 export async function loadOfficeSnapshot(supabase: SupabaseClient): Promise<OfficeSnapshot> {
   const today = startOfTodayWib();
   const recent = new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
-  const [agents, states, settings, tasks, events, actions, reviews, usage] = await Promise.all([
+  const [
+    agents,
+    states,
+    settings,
+    tasks,
+    events,
+    actions,
+    reviews,
+    usage,
+    items,
+    contentEvents,
+    classes,
+  ] = await Promise.all([
     supabase.from('agents').select(AGENT_SUMMARY_COLUMNS).order('id'),
     supabase.from('agent_states').select('*'),
     supabase.from('settings').select('*').maybeSingle(),
@@ -61,6 +77,18 @@ export async function loadOfficeSnapshot(supabase: SupabaseClient): Promise<Offi
       .order('created_at', { ascending: true })
       .limit(300),
     supabase.from('llm_usage').select('*').gte('created_at', today).limit(5000),
+    supabase
+      .from('content_items')
+      .select('*')
+      .or(`updated_at.gte.${recent},status.not.in.(posted,rejected)`)
+      .order('created_at', { ascending: false })
+      .limit(100),
+    supabase
+      .from('content_events')
+      .select('*')
+      .order('id', { ascending: false })
+      .limit(MAX_CONTENT_EVENTS),
+    supabase.from('class_schedule').select('*').eq('aktif', true).order('tanggal_mulai'),
   ]);
 
   const reviewRows = parseList(ReviewRow, reviews.data);
@@ -78,5 +106,8 @@ export async function loadOfficeSnapshot(supabase: SupabaseClient): Promise<Offi
     // Latest review per task (rows are ordered oldest first).
     reviews: byKey(reviewRows, (r) => r.task_id),
     usageToday: parseList(LlmUsageRow, usage.data),
+    contentItems: byKey(parseList(ContentItemRow, items.data), (c) => c.id),
+    contentEvents: parseList(ContentEventRow, contentEvents.data),
+    classes: parseList(ClassScheduleRow, classes.data),
   };
 }

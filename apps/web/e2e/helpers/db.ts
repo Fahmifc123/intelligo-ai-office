@@ -14,7 +14,7 @@ export async function resetOffice(): Promise<void> {
   try {
     await client.query('begin');
     await client.query(
-      'truncate public.task_events, public.reviews, public.actions, public.llm_usage, public.chat_messages restart identity',
+      'truncate public.task_events, public.reviews, public.actions, public.llm_usage, public.chat_messages, public.content_events, public.approvals, public.content_items restart identity',
     );
     await client.query('update public.agent_states set current_task_id = null');
     await client.query('delete from public.tasks');
@@ -24,7 +24,7 @@ export async function resetOffice(): Promise<void> {
          from public.agents a where a.id = s.agent_id`,
     );
     await client.query(
-      `update public.settings set meeting_until = null, break_mode = false, dry_run = true, auto_approve_kinds = '{}'`,
+      `update public.settings set meeting_until = null, break_mode = false, dry_run = true, auto_approve_kinds = '{}', content_paused = false`,
     );
     await client.query('commit');
   } catch (error) {

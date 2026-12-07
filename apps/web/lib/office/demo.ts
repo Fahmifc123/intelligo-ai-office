@@ -1,6 +1,9 @@
 import { agentsConfig, AMBIENT_LINES, type AgentActivity } from '@intelligo/shared';
 import {
   ActionRow,
+  ClassScheduleRow,
+  ContentEventRow,
+  ContentItemRow,
   AgentStateRow,
   LlmUsageRow,
   ReviewRow,
@@ -226,6 +229,128 @@ export function buildDemoSnapshot(now: Date): OfficeSnapshot {
       usage(1, 'writer', TASK_CAPTION, 0.0061),
       usage(2, 'cs', TASK_WHATSAPP, 0.0048),
       usage(3, 'leads', TASK_LEADS, 0.0022),
+    ],
+    ...demoContent(now),
+  };
+}
+
+/** Slide placeholder as an inline SVG (preview mode has no storage). */
+function slideSvg(text: string, accent: boolean): string {
+  const bg = accent ? '#FF5400' : '#023047';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500"><rect width="400" height="500" fill="${bg}"/><text x="32" y="250" font-family="sans-serif" font-size="30" font-weight="700" fill="#ffffff">${text}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+function demoContent(
+  now: Date,
+): Pick<OfficeSnapshot, 'contentItems' | 'contentEvents' | 'classes'> {
+  const cls = ClassScheduleRow.parse({
+    id: '00000000-0000-4000-8000-00000000c001',
+    org_id: ORG,
+    nama_kelas: 'Bootcamp Data Science Batch 22 (CONTOH)',
+    tanggal_mulai: '2027-01-11',
+    jadwal: 'Senin, Rabu, Jumat 19.00-21.00 WIB',
+    harga_normal: 7500000,
+    promo: 'Diskon 50% untuk 5 pendaftar pertama',
+    mentor: 'Mentor praktisi (CONTOH)',
+    link_daftar: 'https://intelligo.id/daftar',
+    aktif: true,
+  });
+  const item = (
+    id: string,
+    title: string,
+    status: ContentItemRow['status'],
+    extra: Partial<Record<string, unknown>> = {},
+  ) =>
+    ContentItemRow.parse({
+      id,
+      org_id: ORG,
+      title,
+      pillar: 'bootcamp',
+      format: 'carousel',
+      status,
+      idea: null,
+      brief: null,
+      class_id: cls.id,
+      caption: null,
+      hashtags: null,
+      asset_urls: [],
+      platform_targets: ['instagram'],
+      scheduled_at: null,
+      approved_at: null,
+      approved_via: null,
+      post_ids: null,
+      review_notes: null,
+      revision_count: 0,
+      attempts: 0,
+      retry_at: null,
+      locked_by: null,
+      locked_at: null,
+      created_at: minutesAgo(now, 30),
+      updated_at: minutesAgo(now, 2),
+      ...extra,
+    });
+  const waiting = item(
+    '00000000-0000-4000-8000-00000000e001',
+    'Promo Bootcamp Batch 22',
+    'awaiting_approval',
+    {
+      caption:
+        'Mau pindah karier ke data? Bootcamp Data Science Batch 22 mulai 11 Januari 2027. Investasi Rp 7.500.000. Diskon 50% untuk 5 pendaftar pertama.',
+      hashtags: ['#datascience', '#intelligoid'],
+      asset_urls: [
+        slideSvg('Pindah Karier ke Data', false),
+        slideSvg('Mulai 11 Januari', false),
+        slideSvg('Daftar sekarang', true),
+      ],
+    },
+  );
+  const designing = item(
+    '00000000-0000-4000-8000-00000000e002',
+    'Tips belajar Python untuk pemula',
+    'briefed',
+    {
+      pillar: 'tips',
+      class_id: null,
+      locked_by: 'designer',
+    },
+  );
+  const event = (
+    id: number,
+    actor: string,
+    agentId: string | null,
+    contentId: string,
+    type: string,
+    message: string,
+    minutes: number,
+  ) =>
+    ContentEventRow.parse({
+      id,
+      org_id: ORG,
+      actor,
+      agent_id: agentId,
+      content_id: contentId,
+      type,
+      message,
+      payload: null,
+      created_at: minutesAgo(now, minutes),
+    });
+  return {
+    classes: [cls],
+    contentItems: { [waiting.id]: waiting, [designing.id]: designing },
+    contentEvents: [
+      event(4, 'designer', 'designer', designing.id, 'progress', 'Render slide 1 dari 3', 1),
+      event(
+        3,
+        'gatekeeper',
+        null,
+        waiting.id,
+        'handoff',
+        'Menunggu approval: Promo Bootcamp Batch 22',
+        5,
+      ),
+      event(2, 'reviewer', 'qa', waiting.id, 'handoff', 'Lolos QA', 6),
+      event(1, 'copywriter', 'writer', waiting.id, 'handoff', 'Caption selesai', 8),
     ],
   };
 }

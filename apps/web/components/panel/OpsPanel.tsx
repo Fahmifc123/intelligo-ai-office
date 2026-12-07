@@ -5,10 +5,11 @@ import { useState, type ReactNode } from 'react';
 import type { OfficeSnapshot } from '@/lib/office/types';
 import { ActivityTab } from './ActivityTab';
 import { BoardTab } from './BoardTab';
+import { ContentTab } from './ContentTab';
 import { Composer } from './Composer';
 import { TeamTab } from './TeamTab';
 
-export type PanelTab = 'team' | 'board' | 'activity' | 'chat';
+export type PanelTab = 'team' | 'board' | 'content' | 'activity' | 'chat';
 
 interface Props {
   snapshot: OfficeSnapshot;
@@ -38,6 +39,12 @@ export function OpsPanel({
   const tabs: { id: PanelTab; label: string; badge?: number }[] = [
     { id: 'team', label: 'Tim' },
     { id: 'board', label: 'Papan', badge: running },
+    {
+      id: 'content',
+      label: 'Konten',
+      badge: Object.values(snapshot.contentItems).filter((c) => c.status === 'awaiting_approval')
+        .length,
+    },
     { id: 'activity', label: 'Aktivitas' },
     ...(chat ? [{ id: 'chat' as const, label: 'Chat' }] : []),
   ];
@@ -84,6 +91,9 @@ export function OpsPanel({
           <TeamTab snapshot={snapshot} selectedId={selectedId} onSelect={onSelect} />
         ) : null}
         {tab === 'board' ? <BoardTab snapshot={snapshot} role={role} onError={onError} /> : null}
+        {tab === 'content' ? (
+          <ContentTab snapshot={snapshot} role={role} onError={onError} />
+        ) : null}
         {tab === 'activity' ? <ActivityTab snapshot={snapshot} /> : null}
         {tab === 'chat' ? chat : null}
       </div>

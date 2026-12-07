@@ -3,6 +3,7 @@
 import type { MemberRole } from '@intelligo/shared';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { ChatPanel } from '@/components/panel/ChatPanel';
+import { AgentContentActivity } from '@/components/panel/AgentContentActivity';
 import { OpsPanel, type PanelTab } from '@/components/panel/OpsPanel';
 import { Avatar } from '@/components/ui/Avatar';
 import { useDemoFeed } from '@/lib/office/demo-feed';
@@ -26,7 +27,12 @@ export function OfficeApp({ initial, viewer }: Props) {
       store={store}
       realtime={realtime}
       viewer={viewer}
-      renderChat={(agent) => <ChatPanel key={agent.id} agent={agent} role={viewer.role} />}
+      renderChat={(agent, snapshot) => (
+        <>
+          <AgentContentActivity agent={agent} snapshot={snapshot} />
+          <ChatPanel key={agent.id} agent={agent} role={viewer.role} />
+        </>
+      )}
     />
   );
 }
@@ -43,7 +49,12 @@ export function PreviewOfficeApp({ initial }: { initial: OfficeSnapshot }) {
       realtime={realtime}
       viewer={PREVIEW_VIEWER}
       banner="Mode pratinjau: database belum terhubung. Data di bawah adalah contoh; kirim tugas, chat, dan approval aktif setelah Supabase disambungkan."
-      renderChat={(agent) => <PreviewChat agent={agent} />}
+      renderChat={(agent, snapshot) => (
+        <>
+          <AgentContentActivity agent={agent} snapshot={snapshot} />
+          <PreviewChat agent={agent} />
+        </>
+      )}
     />
   );
 }
@@ -71,7 +82,7 @@ interface ViewProps {
   realtime: RealtimeStatus;
   viewer: { email: string; role: MemberRole };
   banner?: string;
-  renderChat: (agent: AgentSummary) => ReactNode;
+  renderChat: (agent: AgentSummary, snapshot: OfficeSnapshot) => ReactNode;
 }
 
 function OfficeView({ store, realtime, viewer, banner, renderChat }: ViewProps) {
@@ -128,6 +139,11 @@ function OfficeView({ store, realtime, viewer, banner, renderChat }: ViewProps) 
             selectedId={selectedId}
             labelsVisible={labelsVisible}
             onSelect={select}
+            approvalCount={
+              Object.values(snapshot.contentItems).filter((c) => c.status === 'awaiting_approval')
+                .length
+            }
+            onApprovalDesk={() => setTab('content')}
           />
         </section>
         <aside
@@ -142,7 +158,7 @@ function OfficeView({ store, realtime, viewer, banner, renderChat }: ViewProps) 
             onTab={setTab}
             onSelect={select}
             onError={setNotice}
-            chat={selectedAgent ? renderChat(selectedAgent) : undefined}
+            chat={selectedAgent ? renderChat(selectedAgent, snapshot) : undefined}
           />
         </aside>
       </main>

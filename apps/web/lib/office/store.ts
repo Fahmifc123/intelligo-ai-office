@@ -2,6 +2,9 @@ import { useSyncExternalStore } from 'react';
 import {
   ActionRow,
   AgentStateRow,
+  ContentEventRow,
+  ContentItemRow,
+  MAX_CONTENT_EVENTS,
   EMPTY_SNAPSHOT,
   LlmUsageRow,
   MAX_EVENTS,
@@ -78,6 +81,29 @@ export class OfficeStore {
       case 'reviews': {
         const row = ReviewRow.safeParse(record);
         if (row.success) this.set({ reviews: { ...s.reviews, [row.data.task_id]: row.data } });
+        return;
+      }
+      case 'content_items': {
+        if (eventType === 'DELETE') {
+          const id = (old as { id?: unknown } | null)?.id;
+          if (typeof id === 'string') {
+            this.set({
+              contentItems: Object.fromEntries(
+                Object.entries(s.contentItems).filter(([key]) => key !== id),
+              ),
+            });
+          }
+          return;
+        }
+        const row = ContentItemRow.safeParse(record);
+        if (row.success) this.set({ contentItems: { ...s.contentItems, [row.data.id]: row.data } });
+        return;
+      }
+      case 'content_events': {
+        const row = ContentEventRow.safeParse(record);
+        if (row.success && !s.contentEvents.some((e) => e.id === row.data.id)) {
+          this.set({ contentEvents: [row.data, ...s.contentEvents].slice(0, MAX_CONTENT_EVENTS) });
+        }
         return;
       }
       case 'llm_usage': {

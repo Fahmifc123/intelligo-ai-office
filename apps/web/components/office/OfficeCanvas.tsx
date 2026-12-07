@@ -12,6 +12,8 @@ interface Props {
   selectedId: string | null;
   labelsVisible: boolean;
   onSelect(agentId: string): void;
+  approvalCount?: number;
+  onApprovalDesk?(): void;
 }
 
 declare global {
@@ -21,16 +23,26 @@ declare global {
   }
 }
 
-export function OfficeCanvas({ agents, states, selectedId, labelsVisible, onSelect }: Props) {
+export function OfficeCanvas({
+  agents,
+  states,
+  selectedId,
+  labelsVisible,
+  onSelect,
+  approvalCount = 0,
+  onApprovalDesk,
+}: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<OfficeScene | null>(null);
   const onSelectRef = useRef(onSelect);
+  const onApprovalRef = useRef(onApprovalDesk);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     onSelectRef.current = onSelect;
-  }, [onSelect]);
+    onApprovalRef.current = onApprovalDesk;
+  }, [onSelect, onApprovalDesk]);
 
   const agentKey = agents.map((a) => `${a.id}:${a.desk_id}:${a.appearance.shirt}`).join('|');
 
@@ -51,6 +63,7 @@ export function OfficeCanvas({ agents, states, selectedId, labelsVisible, onSele
             appearance: a.appearance,
           })),
           onSelect: (id) => onSelectRef.current(id),
+          onApprovalDesk: () => onApprovalRef.current?.(),
         }),
       )
       .then((created) => {
@@ -91,6 +104,10 @@ export function OfficeCanvas({ agents, states, selectedId, labelsVisible, onSele
       })) satisfies AgentLiveState[],
     );
   }, [states, ready]);
+
+  useEffect(() => {
+    if (ready) sceneRef.current?.setApprovalCount(approvalCount);
+  }, [approvalCount, ready]);
 
   useEffect(() => {
     if (ready) sceneRef.current?.setSelected(selectedId);

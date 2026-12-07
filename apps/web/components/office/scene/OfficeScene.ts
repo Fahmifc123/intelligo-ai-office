@@ -36,6 +36,8 @@ export interface OfficeSceneOptions {
   layout: OfficeLayout;
   agents: readonly AgentVisual[];
   onSelect(agentId: string): void;
+  /** Click on the Approval Desk (content pipeline, Fase 10). */
+  onApprovalDesk?(): void;
 }
 
 interface DeskView {
@@ -72,6 +74,8 @@ export class OfficeScene {
   private scale = 1;
   private placed = false;
   private readonly onSelect: (agentId: string) => void;
+  private readonly onApprovalDesk: (() => void) | undefined;
+  private approvalLabel: Text | undefined;
   private readonly resizeObserver: ResizeObserver;
   private readonly onVisibility = (): void => {
     if (document.hidden) this.app.ticker.stop();
@@ -83,6 +87,7 @@ export class OfficeScene {
     this.layout = options.layout;
     this.grid = buildNavGrid(options.layout);
     this.onSelect = options.onSelect;
+    this.onApprovalDesk = options.onApprovalDesk;
     this.theme = readTheme();
 
     this.objects.sortableChildren = true;
@@ -145,6 +150,52 @@ export class OfficeScene {
     }
     this.placed = true;
     this.refreshBubbles();
+  }
+
+  /** Badge on the Approval Desk: how many content items wait for Fahmi. */
+  setApprovalCount(count: number): void {
+    if (!this.approvalLabel) return;
+    this.approvalLabel.text = count > 0 ? `Approval (${count})` : 'Approval';
+    this.approvalLabel.style.fill = count > 0 ? this.theme.accent : this.theme.muted;
+  }
+
+  private makeApprovalDesk(
+    x: number,
+    y: number,
+    w: number,
+    d: number,
+    height: number,
+    depth: number,
+  ): void {
+    const desk = this.furniture.at(-1)?.graphics;
+    if (desk && this.onApprovalDesk) {
+      const open = this.onApprovalDesk;
+      desk.eventMode = 'static';
+      desk.cursor = 'pointer';
+      desk.on('pointertap', () => open());
+    }
+    const top = iso(x + w / 2, y + d / 2, height + 26);
+    const label = new Text({
+      text: 'Approval',
+      style: {
+        fontFamily: this.theme.fontBody,
+        fontSize: 12,
+        fontWeight: '700',
+        fill: this.theme.muted,
+      },
+      resolution: 2,
+    });
+    label.anchor.set(0.5, 1);
+    label.position.set(top.x, top.y);
+    label.zIndex = depth + 0.01;
+    if (this.onApprovalDesk) {
+      const open = this.onApprovalDesk;
+      label.eventMode = 'static';
+      label.cursor = 'pointer';
+      label.on('pointertap', () => open());
+    }
+    this.approvalLabel = label;
+    this.objects.addChild(label);
   }
 
   setSelected(agentId: string | null): void {
@@ -392,6 +443,13 @@ export class OfficeScene {
             box(g, x, y + d - 0.3, w, 0.3, item.height, 0, t.navy, t.navy, t.navy);
             box(g, x, y, w, Math.min(0.8, d), 10, 0, t.meet, t.navy, t.navy);
           });
+          break;
+        case 'approval_desk':
+          this.addFurniture(depth, (g, t) => {
+            box(g, x, y, w, d, item.height, 0, t.accent, t.navy, t.navy);
+            box(g, x + 0.3, y + 0.15, 0.4, 0.3, 10, item.height, t.ink, t.chair, t.chair);
+          });
+          this.makeApprovalDesk(x, y, w, d, item.height, depth);
           break;
         case 'plant':
           this.addFurniture(x + w / 2 + y + d / 2 + 0.4, (g, t) =>

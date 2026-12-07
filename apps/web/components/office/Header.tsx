@@ -3,6 +3,7 @@
 import type { MemberRole } from '@intelligo/shared';
 import Link from 'next/link';
 import { useTransition } from 'react';
+import { setContentPaused } from '@/app/actions/content';
 import { setBreakMode, startMeeting } from '@/app/actions/office';
 import { BrandLogo } from '@/components/brand/BrandLogo';
 import { formatIdr, formatTimeWib, formatUsd } from '@/lib/format';
@@ -65,6 +66,7 @@ export function Header({
   const meetingUntil = snapshot.settings?.meeting_until?.getTime() ?? 0;
   const meetingOn = now !== null && meetingUntil > now;
   const breakOn = snapshot.settings?.break_mode ?? false;
+  const contentPaused = snapshot.settings?.content_paused ?? false;
   const canAct = role !== 'viewer';
 
   const run = (action: () => Promise<{ ok: boolean; error?: string }>): void => {
@@ -131,6 +133,16 @@ export function Header({
           className="rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-semibold aria-pressed:border-warn aria-pressed:text-warn disabled:opacity-50"
         >
           Jam istirahat
+        </button>
+        <button
+          type="button"
+          disabled={role !== 'owner' || pending}
+          aria-pressed={contentPaused}
+          onClick={() => run(() => setContentPaused(!contentPaused))}
+          className="rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-semibold aria-pressed:border-warn aria-pressed:text-warn disabled:opacity-50"
+          title="Hentikan semua agen konten mengambil pekerjaan baru"
+        >
+          {contentPaused ? 'Lanjutkan agen' : 'Pause semua agen'}
         </button>
         <button
           type="button"

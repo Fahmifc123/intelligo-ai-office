@@ -1,5 +1,8 @@
 import {
   ActionRow,
+  ClassScheduleRow,
+  ContentEventRow,
+  ContentItemRow,
   AgentStateRow,
   Appearance,
   LlmUsageRow,
@@ -37,6 +40,10 @@ export interface OfficeSnapshot {
   actions: Record<string, ActionRow>;
   reviews: Record<string, ReviewRow>;
   usageToday: LlmUsageRow[];
+  /** Content pipeline (Fase 10). */
+  contentItems: Record<string, ContentItemRow>;
+  contentEvents: ContentEventRow[];
+  classes: ClassScheduleRow[];
 }
 
 export const EMPTY_SNAPSHOT: OfficeSnapshot = {
@@ -48,8 +55,23 @@ export const EMPTY_SNAPSHOT: OfficeSnapshot = {
   actions: {},
   reviews: {},
   usageToday: [],
+  contentItems: {},
+  contentEvents: [],
+  classes: [],
 };
 
 export const MAX_EVENTS = 120;
+export const MAX_CONTENT_EVENTS = 150;
 
-export { ActionRow, AgentStateRow, LlmUsageRow, ReviewRow, SettingsRow, TaskEventRow, TaskRow };
+export {
+  ActionRow,
+  ClassScheduleRow,
+  ContentEventRow,
+  ContentItemRow,
+  AgentStateRow,
+  LlmUsageRow,
+  ReviewRow,
+  SettingsRow,
+  TaskEventRow,
+  TaskRow,
+};
