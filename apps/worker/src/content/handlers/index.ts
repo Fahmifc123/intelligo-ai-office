@@ -1,6 +1,7 @@
 import { ContentRole } from '@intelligo/shared';
 import type { JobDeps } from '../../jobs/deps';
-import { openApprovalChannels } from '../channels';
+import { openApprovalChannels, telegramClient } from '../channels';
+import { createPublishProvider, publisherHandlers } from './publisher';
 import type { StageHandler } from '../runner';
 import { demoHandlers } from './demo';
 import { gatekeeperHandler } from './gatekeeper';
@@ -23,6 +24,12 @@ export function enabledRoles(value: string | undefined): Set<ContentRole> {
 export function createContentHandlers(deps: JobDeps): StageHandler[] {
   const handlers: StageHandler[] = [
     gatekeeperHandler((orgId, contentId) => openApprovalChannels(deps, orgId, contentId)),
+    ...publisherHandlers({
+      db: deps.db,
+      env: deps.env,
+      provider: createPublishProvider(deps.env),
+      telegram: telegramClient(deps.env),
+    }),
   ];
   if (deps.llm.mode === 'scripted') {
     handlers.push(...demoHandlers(deps.media, deps.env.CONTENT_DEMO_STEP_MS));

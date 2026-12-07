@@ -45,6 +45,8 @@ export interface StageHandler {
   role: ContentRole;
   from: ContentStatus;
   process(item: ContentItemRow, ctx: StageContext): Promise<StageResult>;
+  /** Called once the stage gave up on an item (moved to failed / needs_human). */
+  onGiveUp?(item: ContentItemRow, message: string): Promise<void>;
 }
 
 export interface RunnerOptions {
@@ -74,7 +76,7 @@ const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
  * only claim items by status and move them on with transition_status (spec section 2).
  */
 export class ContentRunner {
-  private readonly wakers = new Map<ContentRole, AbortController>();
+  private readonly wakers = new Map<string, AbortController>();
   private readonly loops: Promise<void>[] = [];
   private stopped = false;
 
@@ -121,9 +123,9 @@ export class ContentRunner {
       }
       if (found || this.stopped) continue;
       const controller = new AbortController();
-      this.wakers.set(handler.role, controller);
+      this.wakers.set(`${handler.role}:${handler.from}`, controller);
       await sleep(min + Math.floor(random() * (max - min)), controller.signal);
-      this.wakers.delete(handler.role);
+      this.wakers.delete(`${handler.role}:${handler.from}`);
     }
   }
 
@@ -228,6 +230,7 @@ export class ContentRunner {
         ? 'failed'
         : 'needs_human';
       if (canTransitionContent(handler.from, target)) {
+        await handler.onGiveUp?.(item, message);
         await transition(
           db,
           item.id,

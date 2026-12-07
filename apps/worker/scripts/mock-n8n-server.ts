@@ -74,6 +74,34 @@ export function startMockN8nServer(secret: string, port = 0, log = false): Promi
       if (req.method === 'DELETE') calls.length = 0;
       return send(200, calls);
     }
+    // Instagram Graph API stand-in for the publisher (Fase 10).
+    const graph = req.url?.match(/^\/graph\/([^?]+)(?:\?(.*))?$/);
+    if (graph?.[1]) {
+      const path = graph[1];
+      const query = new URLSearchParams(graph[2] ?? '');
+      let rawGraph = '';
+      req.on('data', (chunk: Buffer) => {
+        rawGraph += chunk.toString('utf8');
+      });
+      req.on('end', () => {
+        const params = Object.fromEntries(new URLSearchParams(rawGraph));
+        delete params.access_token;
+        calls.push({
+          workflow: `graph:${req.method ?? 'GET'} ${path}`,
+          body: req.method === 'POST' ? params : Object.fromEntries(query),
+          signatureValid: true,
+          receivedAt: new Date().toISOString(),
+        });
+        const n = calls.length;
+        if (req.method === 'POST' && path.endsWith('/media_publish'))
+          return send(200, { id: `m${n}` });
+        if (req.method === 'POST' && path.endsWith('/media')) return send(200, { id: `c${n}` });
+        if (query.get('fields') === 'permalink')
+          return send(200, { permalink: `https://www.instagram.com/p/${path}/` });
+        return send(200, { status_code: 'FINISHED' });
+      });
+      return;
+    }
     // Telegram Bot API and Resend stand-ins for the content approval channels (Fase 10).
     const external = req.url?.match(/^\/(?:telegram\/bot[^/]+\/([A-Za-z]+)|resend\/(emails))$/);
     if (req.method === 'POST' && external) {

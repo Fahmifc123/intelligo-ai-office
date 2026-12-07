@@ -109,6 +109,17 @@ export const WorkerEnv = z.object({
     (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
     z.url().optional(),
   ),
+  /** Publisher (Fase 10). Only the publisher stage reads these. */
+  PUBLISH_PROVIDER: z.enum(['meta', 'postiz']).default('meta'),
+  META_IG_USER_ID: optionalString,
+  META_ACCESS_TOKEN: optionalString,
+  META_GRAPH_BASE: z.url().default('https://graph.facebook.com/v21.0'),
+  POSTIZ_API_URL: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.url().optional(),
+  ),
+  POSTIZ_API_KEY: optionalString,
+  POSTIZ_INTEGRATION_ID: optionalString,
   /** Port for the health check endpoint (Fase 8). */
   HEALTH_PORT: z.coerce.number().int().positive().default(8787),
 });
