@@ -93,6 +93,8 @@ export const WorkerEnv = z.object({
   /** Content pipeline (Fase 10): roles this process runs, e.g. "designer,copywriter"; default all. */
   CONTENT_AGENTS: optionalString,
   CONTENT_PIPELINE_ENABLED: BooleanFromString.default(true),
+  /** Weekly content calendar every Monday from 07:00 WIB (live model only). */
+  CONTENT_WEEKLY_ENABLED: BooleanFromString.default(true),
   /** Pause between demo steps in scripted mode so the office animation is visible. */
   CONTENT_DEMO_STEP_MS: z.coerce.number().int().nonnegative().default(800),
   /** Approval channels (Fase 10). Each channel is used only when its variables are set. */

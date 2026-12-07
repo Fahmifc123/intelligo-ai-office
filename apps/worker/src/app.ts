@@ -4,7 +4,8 @@ import type { Job, PgBoss } from 'pg-boss';
 import type { z } from 'zod';
 import { applyApprovalDecision, sweepApprovals } from './content/approval';
 import { announceDecision, remindStaleApprovals } from './content/channels';
-import { createContentHandlers } from './content/handlers';
+import { createContentHandlers, enabledRoles } from './content/handlers';
+import { maybeGenerateWeeklyIdeas } from './content/weekly';
 import { ContentRunner } from './content/runner';
 import { Dispatcher, type DispatchNotification } from './dispatcher';
 import type { JobDeps } from './jobs/deps';
@@ -146,6 +147,7 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
     ? new ContentRunner({ db, log, orgId, handlers: createContentHandlers(jobDeps) })
     : undefined;
   content?.start();
+  let weeklyNextTry = 0;
 
   const dispatcher = new Dispatcher(db, log, {
     onNotification: async (notification: DispatchNotification) => {
@@ -180,6 +182,17 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
       await sweepWaitingParents(jobDeps);
       await sweepApprovals(db, log);
       await remindStaleApprovals(jobDeps);
+      // At most one calendar attempt per 10 minutes, so a failing model never loops on cost.
+      if (
+        content &&
+        Date.now() >= weeklyNextTry &&
+        env.CONTENT_WEEKLY_ENABLED &&
+        deps.llm.mode === 'live' &&
+        enabledRoles(env.CONTENT_AGENTS).has('strategist')
+      ) {
+        weeklyNextTry = Date.now() + 10 * 60_000;
+        await maybeGenerateWeeklyIdeas(jobDeps, orgId);
+      }
     },
   });
   await dispatcher.start();

@@ -7,6 +7,7 @@ import { demoHandlers } from './demo';
 import { copywriterHandler } from './copywriter';
 import { designerHandler } from './designer';
 import { reviewerHandler } from './reviewer';
+import { strategistHandler } from './strategist';
 import { gatekeeperHandler } from './gatekeeper';
 
 /** Roles this worker process runs (env CONTENT_AGENTS, comma separated; default all). */
@@ -42,6 +43,7 @@ export function createContentHandlers(deps: JobDeps): StageHandler[] {
     handlers.push(...demoHandlers(deps.env.CONTENT_DEMO_STEP_MS));
     handlers.push(reviewerHandler({ ...llmDeps, media: deps.contentMedia }, false));
   } else {
+    handlers.push(strategistHandler(llmDeps));
     handlers.push(copywriterHandler(llmDeps));
     handlers.push(reviewerHandler({ ...llmDeps, media: deps.contentMedia }, true));
   }

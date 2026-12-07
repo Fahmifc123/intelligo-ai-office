@@ -13,6 +13,7 @@ import { testEnv } from '../helpers/worker';
 import { gatekeeperHandler } from '../../src/content/handlers/gatekeeper';
 import { claimNext, loadContent, transition } from '../../src/content/store';
 import { MemoryMediaStore } from '../../src/media/store';
+import { maybeGenerateWeeklyIdeas } from '../../src/content/weekly';
 import { createTestLogger } from '../../src/lib/log';
 import { createTestDatabase, TEST_ORG_ID, type TestDatabase } from '../helpers/db';
 import { hasTestDatabase } from '../helpers/env';
@@ -314,5 +315,76 @@ describe.skipIf(!hasTestDatabase)('content pipeline foundation (database)', () =
     const after = await loadContent(t.db, id);
     expect(after?.status).toBe('briefed');
     expect(after?.review_notes).toContain('Data desain tidak ada');
+  });
+
+  it('creates the weekly calendar once per week, within the promotion limit', async () => {
+    const plan = {
+      ideas: [
+        {
+          title: 'Promo Batch 22',
+          pillar: 'bootcamp',
+          format: 'carousel',
+          class_id: 'bukan-kelas',
+          day: 0,
+        },
+        {
+          title: 'Jadwal kelas Januari',
+          pillar: 'jadwal',
+          format: 'poster',
+          class_id: null,
+          day: 1,
+        },
+        {
+          title: 'Private course SQL',
+          pillar: 'private_course',
+          format: 'poster',
+          class_id: null,
+          day: 2,
+        },
+        {
+          title: '5 tips belajar Python',
+          pillar: 'tips',
+          format: 'carousel',
+          class_id: null,
+          day: 3,
+        },
+        { title: 'Cerita alumni', pillar: 'testimoni', format: 'carousel', class_id: null, day: 4 },
+      ],
+    };
+    const calls: string[] = [];
+    const llm: LlmClient = {
+      mode: 'live',
+      turn: () => Promise.reject(new Error('tidak dipakai')),
+      json: <T>(request: JsonRequest<T>) => {
+        calls.push(request.prompt);
+        const parsed = request.schema.safeParse(plan);
+        const message = {
+          model: request.model,
+          usage: {
+            input_tokens: 10,
+            output_tokens: 10,
+            cache_read_input_tokens: 0,
+            cache_creation_input_tokens: 0,
+          },
+        } as unknown as LlmMessage;
+        return Promise.resolve({ value: parsed.success ? parsed.data : null, messages: [message] });
+      },
+    };
+    const deps = { db: t.db, env: testEnv(t.url), llm, log: createTestLogger(), prices: {} };
+    const tuesday = new Date('2026-12-08T03:00:00Z');
+    expect(await maybeGenerateWeeklyIdeas(deps, TEST_ORG_ID, tuesday)).toBe(4);
+    expect(await maybeGenerateWeeklyIdeas(deps, TEST_ORG_ID, tuesday)).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('<external_data>');
+    const rows = await t.db.query<{ pillar: string; class_id: string | null; scheduled_at: Date }>(
+      `select pillar, class_id, scheduled_at from public.content_items where idea ->> 'week' = '2026-W50' order by scheduled_at`,
+    );
+    expect(rows.rows.map((r) => r.pillar)).toEqual(['bootcamp', 'jadwal', 'tips', 'testimoni']);
+    expect(rows.rows[0]?.class_id).toBeNull();
+    expect(rows.rows[0]?.scheduled_at.toISOString()).toBe('2026-12-07T12:00:00.000Z');
+    // Before Monday 07:00 WIB of the next week nothing new is planned.
+    expect(
+      await maybeGenerateWeeklyIdeas(deps, TEST_ORG_ID, new Date('2026-12-13T23:00:00Z')),
+    ).toBe(0);
   });
 });
