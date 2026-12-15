@@ -30,6 +30,7 @@ import { handleRunTask } from './jobs/run-task';
 import type { Db } from './lib/db';
 import { createJobFailureTracker } from './lib/alert';
 import type { HealthState } from './lib/health';
+import { beat } from './lib/heartbeat';
 import type { Logger } from './lib/log';
 import { createImageClient, type ImageClient } from './llm/image';
 import type { LlmClient } from './llm/types';
@@ -92,6 +93,7 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
   const recovered = await recoverInterruptedWork(jobDeps, orgId);
   if (recovered > 0) log.info({ recovered }, 'tugas yang terputus diantrekan ulang');
 
+  const heartbeat = { workerId: env.WORKER_NAME, orgId, startedAt: new Date() };
   const failures = createJobFailureTracker({ health, log, webhookUrl: env.ALERT_WEBHOOK_URL });
 
   /** Wraps a handler: validates job data, tracks consecutive failures (health check, alerts). */
@@ -201,6 +203,11 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
       }
     },
     sweep: async () => {
+      await beat(db, heartbeat, {
+        llm_mode: deps.llm.mode,
+        content_pipeline: Boolean(content),
+        dry_run: env.DRY_RUN,
+      }).catch((error: unknown) => log.warn({ err: String(error) }, 'heartbeat gagal'));
       await syncOfficeMode();
       await sweepTasks(jobDeps);
       await sweepActions(jobDeps);

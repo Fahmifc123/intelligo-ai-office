@@ -57,3 +57,4 @@ Prototipe single-file (`reference/intelligo-ai-office.html`) adalah acuan perila
 - [x] Fase 7 — Admin, biaya, hardening
 - [ ] Fase 8 — Deploy (konfigurasi, health check, alert, dan panduan siap; deploy produksi dan AC dari domain publik belum dijalankan)
 - [x] Fase 9 — Konten carousel Instagram (desain AI, review manusia, tanpa posting)
+- [ ] Fase 10 — Virtual Office Konten (CLI langganan + Tebar; semua tahap dibangun dan diuji dengan CLI/Tebar tiruan; kampanye nyata di VPS dan Tebar sungguhan belum dijalankan)

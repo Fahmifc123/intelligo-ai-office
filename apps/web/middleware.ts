@@ -10,6 +10,7 @@ const PUBLIC_PATHS = [
   '/approval/',
   '/api/telegram',
   '/api/tebar/',
+  '/api/cron/',
 ];
 
 /** Refreshes the Supabase session cookie and sends signed-out visitors to /login. */

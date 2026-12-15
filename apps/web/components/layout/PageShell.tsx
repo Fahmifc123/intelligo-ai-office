@@ -7,6 +7,7 @@ const NAV = [
   { href: '/', label: 'Kantor' },
   { href: '/approvals', label: 'Approval' },
   { href: '/agents', label: 'Agen' },
+  { href: '/karyawan', label: 'Karyawan' },
   { href: '/settings', label: 'Pengaturan' },
 ];
 

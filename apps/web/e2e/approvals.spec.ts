@@ -21,7 +21,11 @@ const latestTask = async (title: string) =>
   ).rows[0] as { id: string; status: string; assignee_id: string } | undefined;
 
 async function sendTask(page: Page, text: string): Promise<void> {
-  await page.getByLabel('Isi tugas').fill(text);
+  const input = page.getByLabel('Isi tugas');
+  // The form clears itself after a submit; wait for that before typing the next task.
+  await expect(input).toHaveValue('', { timeout: 30_000 });
+  await expect(input).toBeEnabled();
+  await input.fill(text);
   await page.getByRole('button', { name: 'Kirim', exact: true }).click();
 }
 

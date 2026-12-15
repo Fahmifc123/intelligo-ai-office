@@ -37,6 +37,10 @@ export const WebServerEnv = z.object({
   TELEGRAM_WEBHOOK_SECRET: optionalString,
   TELEGRAM_API_BASE: z.url().default('https://api.telegram.org'),
   APPROVAL_LINK_SECRET: optionalString,
+  /** Bearer secret for /api/cron/watchdog (Vercel Cron or an external pinger). */
+  CRON_SECRET: optionalString,
+  /** Minutes without a heartbeat before the watchdog alerts that the worker is down. */
+  WATCHDOG_STALE_MINUTES: z.coerce.number().int().positive().default(5),
   /** Signing secret (whsec_...) of the Tebar webhook endpoint /api/tebar/webhook. */
   TEBAR_WEBHOOK_SECRET: optionalString,
 });
@@ -156,6 +160,8 @@ export const WorkerEnv = z.object({
   YOUTUBE_API_KEY: optionalString,
   YOUTUBE_API_BASE: z.url().default('https://www.googleapis.com/youtube/v3'),
   REDDIT_BASE: z.url().default('https://www.reddit.com'),
+  /** Name of this worker process in worker_heartbeats (one row per name). */
+  WORKER_NAME: z.string().min(1).max(64).default('worker-utama'),
   /** Port for the health check endpoint (Fase 8). */
   HEALTH_PORT: z.coerce.number().int().positive().default(8787),
 });

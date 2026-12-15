@@ -23,6 +23,7 @@ const APPROVAL_ENV = {
   TEBAR_API_BASE: 'http://127.0.0.1:5679/tebar/v1',
   TEBAR_ACCOUNT_IDS: 'acc-e2e-ig',
   TEBAR_WEBHOOK_SECRET: 'whsec_e2e',
+  CRON_SECRET: 'e2e-cron-secret',
 };
 
 /**

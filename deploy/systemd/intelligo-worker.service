@@ -1,0 +1,31 @@
+# Worker konten Intelligo di VPS (opsi B). Pasang:
+#   sudo cp deploy/systemd/intelligo-worker.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now intelligo-worker
+# Log: journalctl -u intelligo-worker -f
+[Unit]
+Description=Intelligo AI Office worker (pipeline konten)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=intelligo
+Group=intelligo
+WorkingDirectory=/opt/intelligo-ai-office/apps/worker
+# Secret (DATABASE_URL, CLAUDE_CODE_OAUTH_TOKEN, TEBAR_API_KEY, ...) hanya di file ini, izin 600.
+EnvironmentFile=/etc/intelligo/worker.env
+Environment=NODE_ENV=production
+# claude dan codex dipasang global lewat npm; login Codex tersimpan di ~intelligo/.codex.
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env pnpm start
+Restart=always
+RestartSec=10
+# Hentikan dengan rapi: worker menyelesaikan langkah berjalan dan melepas kunci item.
+KillSignal=SIGTERM
+TimeoutStopSec=60
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
