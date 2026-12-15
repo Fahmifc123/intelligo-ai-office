@@ -122,6 +122,11 @@ export const WorkerEnv = z.object({
   ),
   POSTIZ_API_KEY: optionalString,
   POSTIZ_INTEGRATION_ID: optionalString,
+  /** Trend Scout (Fase 10): daily signals from YouTube and Reddit. */
+  SCOUT_ENABLED: BooleanFromString.default(true),
+  YOUTUBE_API_KEY: optionalString,
+  YOUTUBE_API_BASE: z.url().default('https://www.googleapis.com/youtube/v3'),
+  REDDIT_BASE: z.url().default('https://www.reddit.com'),
   /** Port for the health check endpoint (Fase 8). */
   HEALTH_PORT: z.coerce.number().int().positive().default(8787),
 });

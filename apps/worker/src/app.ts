@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import { applyApprovalDecision, sweepApprovals } from './content/approval';
 import { announceDecision, remindStaleApprovals } from './content/channels';
 import { createContentHandlers, enabledRoles } from './content/handlers';
+import { maybeRunScout } from './content/scout';
 import { maybeGenerateWeeklyIdeas } from './content/weekly';
 import { ContentRunner } from './content/runner';
 import { Dispatcher, type DispatchNotification } from './dispatcher';
@@ -148,6 +149,7 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
     : undefined;
   content?.start();
   let weeklyNextTry = 0;
+  let scoutNextTry = 0;
 
   const dispatcher = new Dispatcher(db, log, {
     onNotification: async (notification: DispatchNotification) => {
@@ -192,6 +194,16 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
       ) {
         weeklyNextTry = Date.now() + 10 * 60_000;
         await maybeGenerateWeeklyIdeas(jobDeps, orgId);
+      }
+      // Trend Scout: once a day (checked at most every 30 minutes).
+      if (
+        content &&
+        Date.now() >= scoutNextTry &&
+        env.SCOUT_ENABLED &&
+        enabledRoles(env.CONTENT_AGENTS).has('scout')
+      ) {
+        scoutNextTry = Date.now() + 30 * 60_000;
+        await maybeRunScout(jobDeps, orgId);
       }
     },
   });
