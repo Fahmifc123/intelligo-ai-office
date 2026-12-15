@@ -168,11 +168,18 @@ function NewIdeaForm({
   const [pillar, setPillar] = useState<ContentPillar>('bootcamp');
   const [format, setFormat] = useState<Exclude<ContentFormat, 'reel'>>('carousel');
   const [classId, setClassId] = useState<string>('');
+  const [speakerPhoto, setSpeakerPhoto] = useState('');
   const [pending, startTransition] = useTransition();
 
   const submit = (): void => {
     startTransition(async () => {
-      const result = await addContentIdea({ title, pillar, format, classId: classId || null });
+      const result = await addContentIdea({
+        title,
+        pillar,
+        format,
+        classId: classId || null,
+        speakerPhoto: speakerPhoto.trim() || null,
+      });
       if (!result.ok) onError(result.error);
       else {
         setTitle('');
@@ -233,6 +240,18 @@ function NewIdeaForm({
           </select>
         </label>
       </div>
+      <label className="grid gap-1 text-xs font-semibold">
+        Foto pembicara (opsional)
+        <input
+          value={speakerPhoto}
+          onChange={(e) => setSpeakerPhoto(e.target.value)}
+          placeholder="Nama file di brand/speakers, misal: budi-santoso"
+          className="rounded-lg border border-line bg-surface-2 px-2 py-1.5 text-sm font-normal"
+        />
+        <span className="font-normal text-muted">
+          Foto asli dipakai apa adanya. Tanpa foto, cover memakai ilustrasi tanpa wajah.
+        </span>
+      </label>
       <label className="grid gap-1 text-xs font-semibold">
         Kelas terkait (opsional)
         <select

@@ -30,3 +30,24 @@ pulih, lanjutkan dari tombol jeda di Papan Konten.
 
 Bila CLI melapor belum login, tahap gagal dengan pesan "Claude Code belum login di worker" dan
 mengikuti jalur coba ulang lalu `needs_human`. Ulangi langkah 2 dan 3, restart worker.
+
+# Desain dengan Codex CLI dan Finisher
+
+## Sekali di VPS
+
+1. Pasang Codex CLI: `npm install -g @openai/codex`.
+2. Login dengan akun ChatGPT: `codex login` (di VPS tanpa browser: `codex login --device-auth`).
+   Kredensial tersimpan di `~/.codex` milik user service worker; jangan disalin ke repo.
+3. Pastikan `IMAGE_BACKEND=codex` (bawaan). Bila `codex` tidak di PATH service, isi `CODEX_CLI_PATH`.
+
+## Alur desain
+
+1. Template merender teks slide (font Inter, warna navy + oranye) dengan ruang kosong untuk logo.
+2. Codex `$imagegen` hanya membuat ilustrasi cover tanpa teks, logo, atau wajah. Codex berjalan
+   di folder sementara dengan sandbox `workspace-write`.
+3. Finisher (`apps/worker/src/content/design/finisher.ts`) menempel logo resmi dari `brand/`,
+   memasang foto pembicara asli dari `brand/speakers/` bila diisi, lalu membuat tiga ukuran:
+   feed 1080x1350, square 1080x1080, story 1080x1920.
+4. Bila ide memakai foto pembicara, ilustrasi AI dilewati sama sekali.
+
+Kuota Codex habis diperlakukan sama seperti kuota Claude: pipeline dijeda dan Telegram diberi tahu.

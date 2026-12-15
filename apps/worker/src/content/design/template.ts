@@ -18,6 +18,8 @@ export const SlideSpec = z.object({
   background: z.string(),
   text: z.string(),
   accent: z.string(),
+  /** Small orange label above the heading (e.g. PENDAFTARAN DIBUKA). */
+  eyebrow: z.string().max(40).default(''),
   mascot: z
     .enum(['melambai', 'menunjuk', 'bingung', 'jempol', 'berpikir', 'tangan_terbuka'])
     .nullable(),
@@ -84,7 +86,8 @@ export function buildDesign(
     background: BRAND.navy,
     text: BRAND.white,
     accent: BRAND.orange,
-    mascot: 'melambai',
+    eyebrow: facts.date ? 'PENDAFTARAN DIBUKA' : '',
+    mascot: null,
   };
   const cta: SlideSpec = {
     kind: 'cta',
@@ -95,10 +98,11 @@ export function buildDesign(
       facts.price ? `Investasi ${facts.price}` : '',
       facts.link,
     ].filter(Boolean),
-    background: BRAND.orange,
+    background: BRAND.navy,
     text: BRAND.white,
-    accent: BRAND.navy,
-    mascot: 'jempol',
+    accent: BRAND.orange,
+    eyebrow: 'DAFTAR SEKARANG',
+    mascot: null,
   };
   if (format === 'poster') {
     return {
@@ -108,15 +112,16 @@ export function buildDesign(
       slides: [{ ...cover, facts: cta.facts.slice(0, 3), body: cta.body || cover.body }],
     };
   }
-  const content: SlideSpec[] = brief.slides.slice(0, 6).map((slide, index) => ({
+  const content: SlideSpec[] = brief.slides.slice(0, 6).map((slide) => ({
     kind: 'content',
     heading: slide.heading.slice(0, 90),
     body: slide.body.slice(0, 260),
     facts: [],
-    background: BRAND.white,
-    text: BRAND.navy,
+    background: BRAND.navy,
+    text: BRAND.white,
     accent: BRAND.orange,
-    mascot: index % 2 === 0 ? 'menunjuk' : 'berpikir',
+    eyebrow: '',
+    mascot: null,
   }));
   while (content.length < 2) {
     content.push({
@@ -124,10 +129,11 @@ export function buildDesign(
       heading: facts.schedule ? 'Jadwal kelas' : 'Belajar bersama mentor praktisi',
       body: facts.schedule || facts.mentor,
       facts: [],
-      background: BRAND.white,
-      text: BRAND.navy,
+      background: BRAND.navy,
+      text: BRAND.white,
       accent: BRAND.orange,
-      mascot: 'tangan_terbuka',
+      eyebrow: '',
+      mascot: null,
     });
   }
   return {

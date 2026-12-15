@@ -1,6 +1,7 @@
 import { deflateSync } from 'node:zlib';
 import type { WorkerEnv } from '@intelligo/shared/env';
 import { z } from 'zod';
+import { CodexImageClient } from './codex-image';
 import { LlmConfigError } from './types';
 
 export interface ImageRequest {
@@ -112,6 +113,8 @@ export class ScriptedImageClient implements ImageClient {
 
 export function createImageClient(env: WorkerEnv): ImageClient {
   if (env.LLM_MODE === 'scripted') return new ScriptedImageClient();
+  if (env.IMAGE_BACKEND === 'codex')
+    return new CodexImageClient({ path: env.CODEX_CLI_PATH, timeoutMs: env.CODEX_CLI_TIMEOUT_MS });
   if (!env.OPENAI_API_KEY || !env.MODEL_IMAGE) return new MissingImageConfig();
   return new OpenAiImageClient(
     env.OPENAI_API_KEY,

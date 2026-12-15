@@ -79,6 +79,13 @@ export const WorkerEnv = z.object({
   /** Carousel images (Fase 9): OpenAI Images API. Required only when the designer runs. */
   OPENAI_API_KEY: optionalString,
   /** Image model id, e.g. gpt-image-1 (never hardcoded). */
+  /**
+   * Cover illustrations: `codex` runs Codex CLI ($imagegen) logged in with ChatGPT, no API key;
+   * `openai` uses OPENAI_API_KEY + MODEL_IMAGE.
+   */
+  IMAGE_BACKEND: z.enum(['codex', 'openai']).default('codex'),
+  CODEX_CLI_PATH: z.string().default('codex'),
+  CODEX_CLI_TIMEOUT_MS: z.coerce.number().int().positive().default(600_000),
   MODEL_IMAGE: optionalString,
   IMAGE_SIZE: z.enum(['1024x1024', '1024x1536', '1536x1024']).default('1024x1024'),
   IMAGE_QUALITY: z.enum(['low', 'medium', 'high']).default('medium'),

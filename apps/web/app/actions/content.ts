@@ -14,6 +14,14 @@ const NewIdea = z.object({
   pillar: ContentPillar,
   format: ContentFormat.exclude(['reel']),
   classId: z.guid().nullable(),
+  /** File slug in brand/speakers on the worker (real photo, used as-is). */
+  speakerPhoto: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9-]{1,64}$/, 'Nama foto pembicara hanya huruf kecil, angka, dan tanda minus.')
+    .nullable()
+    .default(null),
 });
 
 export async function addContentIdea(
@@ -31,6 +39,7 @@ export async function addContentIdea(
         pillar: parsed.data.pillar,
         format: parsed.data.format,
         class_id: parsed.data.classId,
+        speaker_photo: parsed.data.speakerPhoto,
         idea: { source: 'manual', requested_by: viewer.role },
       })
       .select('id')

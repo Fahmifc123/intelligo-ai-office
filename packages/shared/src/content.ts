@@ -184,6 +184,8 @@ export const ContentItemRow = z.object({
   tebar_accounts: z.array(z.string()).default([]),
   human_notes: z.array(HumanNote).default([]),
   approved_by: z.string().nullable().default(null),
+  /** Slug of a real photo in brand/speakers, placed on the cover as-is. */
+  speaker_photo: z.string().nullable().default(null),
   review_notes: z.string().nullable(),
   revision_count: z.number().int().nonnegative(),
   attempts: z.number().int().nonnegative(),

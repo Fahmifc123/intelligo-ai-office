@@ -1,6 +1,8 @@
 /** Brand palette from the Intelligo.id logo. */
 export const BRAND = {
   navy: '#023047',
+  /** Lighter end of the feed's blue gradient (instagram.com/intelligo.id). */
+  blue: '#0B5A8C',
   orange: '#FF5400',
   white: '#FFFFFF',
   ink: '#0B1B2B',
