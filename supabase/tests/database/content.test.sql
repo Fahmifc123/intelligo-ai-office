@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(13);
 
 select has_table('public', 'content_items', 'content_items exists');
 select has_table('public', 'approvals', 'approvals exists');
@@ -14,7 +14,11 @@ values ('00000000-0000-0000-0000-000000000001', 'dddddddd-0000-4000-8000-0000000
 -- member of the org: reads items, never approvals (token hashes stay server-side)
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"bbbbbbbb-0000-4000-8000-000000000001","role":"authenticated","app_metadata":{"org_id":"00000000-0000-0000-0000-000000000001"}}';
-select is((select count(*)::int from public.content_items), 1, 'member reads content items');
+select is(
+  (select count(*)::int from public.content_items where id = 'dddddddd-0000-4000-8000-000000000001'),
+  1,
+  'member reads content items'
+);
 select is((select count(*)::int from public.approvals), 0, 'member cannot read approvals');
 select throws_ok(
   $$insert into public.content_items (org_id, title) values ('00000000-0000-0000-0000-000000000001', 'x')$$,
@@ -41,10 +45,14 @@ select is((select count(*)::int from public.content_items), 0, 'anon reads no co
 reset role;
 
 -- the worker (postgres) moves the item through the state machine
+select throws_ok(
+  $$select public.transition_status('dddddddd-0000-4000-8000-000000000001', 'idea', 'briefed', 'strategist')$$,
+  '22023', null, 'an idea cannot skip the human brief gate'
+);
 select is(
-  (select status::text from public.transition_status('dddddddd-0000-4000-8000-000000000001', 'idea', 'briefed', 'strategist')),
-  'briefed',
-  'worker can transition an item'
+  (select status::text from public.transition_status('dddddddd-0000-4000-8000-000000000001', 'idea', 'awaiting_brief_approval', 'strategist')),
+  'awaiting_brief_approval',
+  'worker can move an idea to the brief gate'
 );
 
 select * from finish();

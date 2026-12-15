@@ -5,6 +5,7 @@ import { z } from 'zod';
 /** Mirrors the Postgres enum `content_status`. */
 export const CONTENT_STATUSES = [
   'idea',
+  'awaiting_brief_approval',
   'briefed',
   'designed',
   'captioned',
@@ -27,7 +28,9 @@ export type ContentStatus = z.infer<typeof ContentStatus>;
  */
 export const CONTENT_TRANSITIONS: Readonly<Record<ContentStatus, readonly ContentStatus[]>> = {
   // needs_human: a stage that keeps failing after its retries hands the item to Fahmi.
-  idea: ['briefed', 'rejected', 'needs_human'],
+  idea: ['awaiting_brief_approval', 'rejected', 'needs_human'],
+  // Gate 1: a human approves the brief before any production work starts.
+  awaiting_brief_approval: ['briefed', 'revision_requested', 'rejected'],
   briefed: ['designed', 'revision_requested', 'rejected', 'needs_human'],
   designed: ['captioned', 'revision_requested', 'rejected', 'needs_human'],
   captioned: ['qa_passed', 'revision_requested', 'rejected', 'needs_human'],
@@ -53,6 +56,7 @@ export function canTransitionContent(from: ContentStatus, to: ContentStatus): bo
 /** Statuses the kanban shows as columns, in pipeline order. */
 export const CONTENT_BOARD_COLUMNS: readonly ContentStatus[] = [
   'idea',
+  'awaiting_brief_approval',
   'briefed',
   'designed',
   'captioned',
@@ -65,11 +69,12 @@ export const CONTENT_BOARD_COLUMNS: readonly ContentStatus[] = [
 
 export const CONTENT_STATUS_LABELS: Record<ContentStatus, string> = {
   idea: 'Ide',
+  awaiting_brief_approval: 'Menunggu persetujuan ide',
   briefed: 'Brief',
   designed: 'Desain',
   captioned: 'Caption',
   qa_passed: 'Lolos QA',
-  awaiting_approval: 'Menunggu approval',
+  awaiting_approval: 'Menunggu persetujuan final',
   approved: 'Disetujui',
   scheduled: 'Terjadwal',
   posted: 'Tayang',
@@ -121,7 +126,7 @@ export const CONTENT_ROLE_AGENTS: Record<ContentRole, string | null> = {
 export const CONTENT_ROLE_STAGES: Partial<
   Record<ContentRole, { from: ContentStatus; to: ContentStatus }>
 > = {
-  strategist: { from: 'idea', to: 'briefed' },
+  strategist: { from: 'idea', to: 'awaiting_brief_approval' },
   designer: { from: 'briefed', to: 'designed' },
   copywriter: { from: 'designed', to: 'captioned' },
   reviewer: { from: 'captioned', to: 'qa_passed' },
@@ -146,6 +151,16 @@ export const ContentBrief = z.object({
 });
 export type ContentBrief = z.infer<typeof ContentBrief>;
 
+/** One human decision or note on a campaign (who, when, which gate, what). */
+export const HumanNote = z.object({
+  by: z.string(),
+  at: z.string(),
+  stage: z.enum(['brief', 'final']),
+  decision: z.enum(['approve', 'revise', 'reject', 'schedule']),
+  note: z.string().nullable(),
+});
+export type HumanNote = z.infer<typeof HumanNote>;
+
 export const ContentItemRow = z.object({
   id: z.guid(),
   org_id: z.guid(),
@@ -166,6 +181,9 @@ export const ContentItemRow = z.object({
   approved_at: NullableTimestamp,
   approved_via: z.enum(['telegram', 'email', 'ui']).nullable(),
   post_ids: z.record(z.string(), z.unknown()).nullable(),
+  tebar_accounts: z.array(z.string()).default([]),
+  human_notes: z.array(HumanNote).default([]),
+  approved_by: z.string().nullable().default(null),
   review_notes: z.string().nullable(),
   revision_count: z.number().int().nonnegative(),
   attempts: z.number().int().nonnegative(),
@@ -224,8 +242,12 @@ export type ApprovalChannel = z.infer<typeof ApprovalChannel>;
 export const ApprovalDecision = z.enum(['approve', 'revise', 'reject']);
 export type ApprovalDecision = z.infer<typeof ApprovalDecision>;
 
+export const ApprovalStage = z.enum(['brief', 'final']);
+export type ApprovalStage = z.infer<typeof ApprovalStage>;
+
 export const ApprovalRow = z.object({
   id: z.guid(),
+  stage: ApprovalStage,
   org_id: z.guid(),
   content_id: z.guid(),
   channel: ApprovalChannel,
