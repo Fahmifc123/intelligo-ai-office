@@ -1,3 +1,4 @@
+import { createContentLlm } from '../../llm/factory';
 import { ContentRole } from '@intelligo/shared';
 import type { JobDeps } from '../../jobs/deps';
 import { openApprovalChannels, telegramClient } from '../channels';
@@ -43,8 +44,9 @@ export function createContentHandlers(deps: JobDeps): StageHandler[] {
     handlers.push(...demoHandlers(deps.env.CONTENT_DEMO_STEP_MS));
     handlers.push(reviewerHandler({ ...llmDeps, media: deps.contentMedia }, false));
   } else {
-    handlers.push(strategistHandler(llmDeps));
-    handlers.push(copywriterHandler(llmDeps));
+    const textDeps = { ...llmDeps, llm: createContentLlm(deps.env, deps.llm) };
+    handlers.push(strategistHandler(textDeps));
+    handlers.push(copywriterHandler(textDeps));
     handlers.push(reviewerHandler({ ...llmDeps, media: deps.contentMedia }, true));
   }
   const roles = enabledRoles(deps.env.CONTENT_AGENTS);

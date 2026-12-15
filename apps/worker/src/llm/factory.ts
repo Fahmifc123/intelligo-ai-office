@@ -1,5 +1,6 @@
 import type { WorkerEnv } from '@intelligo/shared/env';
 import { AnthropicLlm } from './anthropic';
+import { ClaudeCliLlm } from './claude-cli';
 import { ScriptedLlm } from './scripted';
 import { LlmConfigError, type JsonResult, type LlmClient, type LlmMessage } from './types';
 
@@ -20,4 +21,13 @@ export function createLlm(env: WorkerEnv): LlmClient {
   if (env.LLM_MODE === 'scripted') return new ScriptedLlm();
   if (!env.ANTHROPIC_API_KEY) return new MissingKeyLlm();
   return new AnthropicLlm(env.ANTHROPIC_API_KEY);
+}
+
+/**
+ * Text roles of the content office (strategist, copywriter). Default is the Claude Code CLI
+ * logged in with a subscription, so the pipeline needs no API key.
+ */
+export function createContentLlm(env: WorkerEnv, fallback: LlmClient): LlmClient {
+  if (fallback.mode === 'scripted' || env.CONTENT_LLM_BACKEND === 'api') return fallback;
+  return new ClaudeCliLlm({ path: env.CLAUDE_CLI_PATH, timeoutMs: env.CLAUDE_CLI_TIMEOUT_MS });
 }

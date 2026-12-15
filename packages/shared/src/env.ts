@@ -93,6 +93,13 @@ export const WorkerEnv = z.object({
   /** Content pipeline (Fase 10): roles this process runs, e.g. "designer,copywriter"; default all. */
   CONTENT_AGENTS: optionalString,
   CONTENT_PIPELINE_ENABLED: BooleanFromString.default(true),
+  /**
+   * How content roles reach the model: `cli` runs Claude Code (`claude -p`) logged in with a
+   * Claude subscription, no API key; `api` uses ANTHROPIC_API_KEY.
+   */
+  CONTENT_LLM_BACKEND: z.enum(['cli', 'api']).default('cli'),
+  CLAUDE_CLI_PATH: z.string().default('claude'),
+  CLAUDE_CLI_TIMEOUT_MS: z.coerce.number().int().positive().default(300_000),
   /** Weekly content calendar every Monday from 07:00 WIB (live model only). */
   CONTENT_WEEKLY_ENABLED: BooleanFromString.default(true),
   /** Pause between demo steps in scripted mode so the office animation is visible. */

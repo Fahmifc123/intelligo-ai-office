@@ -58,6 +58,11 @@ export interface RunnerOptions {
   handlers: readonly StageHandler[];
   /** Opens the human gate when a stage moves an item into awaiting_brief_approval (gate 1). */
   onBriefGate?: (item: ContentItemRow) => Promise<void>;
+  /**
+   * The model subscription quota ran out: the pipeline has been paused; tell the human.
+   * Called once per pause.
+   */
+  onQuotaExhausted?: (message: string) => Promise<void>;
   /** Idle polling interval range; NOTIFY wake-ups make most claims immediate. */
   pollMinMs?: number;
   pollMaxMs?: number;
@@ -220,6 +225,32 @@ export class ContentRunner {
   ): Promise<void> {
     const { db, log, orgId } = this.options;
     const message = error instanceof Error ? error.message : String(error);
+    if (error instanceof Error && error.name === 'QuotaExceededError') {
+      // Not the item's fault: release it untouched and pause the whole pipeline until a human
+      // resumes it (quota resets on its own schedule). No retry is consumed.
+      await db.query(
+        `update public.content_items set locked_by = null, locked_at = null, updated_at = now()
+          where id = $1`,
+        [item.id],
+      );
+      const paused = await db.query(
+        `update public.settings set content_paused = true
+          where org_id = $1 and not content_paused returning org_id`,
+        [orgId],
+      );
+      await logContentEvent(db, {
+        orgId,
+        actor: handler.role,
+        agentId,
+        contentId: item.id,
+        type: 'error',
+        message: `Kuota habis, pipeline dijeda: ${message}`.slice(0, 500),
+        payload: { quota: true },
+      });
+      log.warn({ role: handler.role }, 'kuota model habis, pipeline konten dijeda');
+      if ((paused.rowCount ?? 0) > 0) await this.options.onQuotaExhausted?.(message);
+      return;
+    }
     log.warn({ contentId: item.id, role: handler.role, err: message }, 'tahap konten gagal');
     const attempts = await recordFailure(
       db,

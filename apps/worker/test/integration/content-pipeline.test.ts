@@ -8,6 +8,8 @@ import { copywriterHandler } from '../../src/content/handlers/copywriter';
 import { reviewerHandler } from '../../src/content/handlers/reviewer';
 import type { JsonRequest, LlmClient, LlmMessage } from '../../src/llm/types';
 import { ScriptedLlm } from '../../src/llm/scripted';
+import { ClaudeCliLlm } from '../../src/llm/claude-cli';
+import { join } from 'node:path';
 import { ScriptedImageClient } from '../../src/llm/image';
 import { testEnv } from '../helpers/worker';
 import { gatekeeperHandler } from '../../src/content/handlers/gatekeeper';
@@ -353,6 +355,82 @@ describe.skipIf(!hasTestDatabase)('content pipeline foundation (database)', () =
     const after = await loadContent(t.db, id);
     expect(after?.status).toBe('briefed');
     expect(after?.review_notes).toContain('Data desain tidak ada');
+  });
+
+  it('runs the copywriter through the Claude Code CLI and pauses on an exhausted quota', async () => {
+    const fake = join(__dirname, '..', 'fixtures', 'fake-claude.mjs');
+    const caption = {
+      caption: 'Mau pindah karier ke data? Daftar di https://intelligo.id/daftar',
+      hashtags: ['#datascience', '#intelligoid', '#belajardata', '#bootcamp', '#bandung'],
+    };
+    const setup = async (title: string): Promise<string> => {
+      const id = await insert(title, 'designed');
+      await t.db.query(`update public.content_items set brief = $2::jsonb where id = $1`, [
+        id,
+        JSON.stringify({
+          hooks: ['Hook'],
+          angle: 'A',
+          slides: [{ heading: 'A', body: '' }],
+          cta: 'Daftar',
+        }),
+      ]);
+      return id;
+    };
+    const handlerWith = (mode: string) =>
+      copywriterHandler({
+        db: t.db,
+        env: testEnv(t.url),
+        llm: new ClaudeCliLlm({
+          path: fake,
+          timeoutMs: 10_000,
+          env: { FAKE_CLAUDE_MODE: mode, FAKE_CLAUDE_OUTPUT: JSON.stringify(caption) },
+        }),
+        log: createTestLogger(),
+        prices: {},
+      });
+    const ok = handlerWith('ok');
+    const id = await setup('Caption lewat CLI');
+    const runner = new ContentRunner({
+      db: t.db,
+      log: createTestLogger(),
+      orgId: TEST_ORG_ID,
+      handlers: [ok],
+    });
+    expect(await runner.tick(ok)).toBe(true);
+    const done = await loadContent(t.db, id);
+    expect(done?.review_notes ?? '').toBe('');
+    expect(done?.status).toBe('captioned');
+    const usage = await t.db.query<{ cost: string }>(
+      `select cost_usd::text as cost from public.llm_usage where model = 'cli:claude-test' limit 1`,
+    );
+    expect(Number(usage.rows[0]?.cost ?? NaN)).toBe(0);
+
+    const quota = handlerWith('quota');
+    const notices: string[] = [];
+    const quotaRunner = new ContentRunner({
+      db: t.db,
+      log: createTestLogger(),
+      orgId: TEST_ORG_ID,
+      handlers: [quota],
+      onQuotaExhausted: (message) => {
+        notices.push(message);
+        return Promise.resolve();
+      },
+    });
+    const second = await setup('Caption saat kuota habis');
+    expect(await quotaRunner.tick(quota)).toBe(true);
+    const item = await loadContent(t.db, second);
+    expect(item?.status).toBe('designed');
+    expect(item?.attempts).toBe(0);
+    expect(item?.locked_by).toBeNull();
+    const paused = await t.db.query<{ p: boolean }>(
+      'select content_paused as p from public.settings where org_id = $1',
+      [TEST_ORG_ID],
+    );
+    expect(paused.rows[0]?.p).toBe(true);
+    expect(notices).toHaveLength(1);
+    // Paused: nothing else is claimed until a human resumes.
+    expect(await quotaRunner.tick(quota)).toBe(false);
   });
 
   it('creates the weekly calendar once per week, within the promotion limit', async () => {

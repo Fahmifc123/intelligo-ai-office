@@ -24,8 +24,10 @@ export async function recordUsage(
     cacheReadTokens: message.usage.cache_read_input_tokens ?? 0,
     cacheWriteTokens: message.usage.cache_creation_input_tokens ?? 0,
   };
-  const price = findPrice(message.model, prices);
-  if (!price)
+  // Subscription (Claude Code CLI) calls are recorded for the token count only: no API cost.
+  const subscription = message.model.startsWith('cli:');
+  const price = subscription ? undefined : findPrice(message.model, prices);
+  if (!price && !subscription)
     log.warn(
       { model: message.model },
       'harga model tidak dikenal, biaya dicatat 0 (isi MODEL_PRICING_JSON)',

@@ -3,7 +3,12 @@ import type { WorkerEnv } from '@intelligo/shared/env';
 import type { Job, PgBoss } from 'pg-boss';
 import type { z } from 'zod';
 import { applyApprovalDecision, sweepApprovals } from './content/approval';
-import { announceDecision, openApprovalChannels, remindStaleApprovals } from './content/channels';
+import {
+  announceDecision,
+  telegramClient,
+  openApprovalChannels,
+  remindStaleApprovals,
+} from './content/channels';
 import { createContentHandlers, enabledRoles } from './content/handlers';
 import { maybeRunScout } from './content/scout';
 import { maybeGenerateWeeklyIdeas } from './content/weekly';
@@ -152,6 +157,16 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
         handlers: createContentHandlers(jobDeps),
         onBriefGate: async (item) => {
           await openApprovalChannels(jobDeps, orgId, item.id, 'brief');
+        },
+        onQuotaExhausted: async (message) => {
+          const telegram = telegramClient(deps.env);
+          await telegram
+            ?.sendText(
+              `Kuota langganan model habis, pipeline konten dijeda.\n${message.slice(0, 300)}\nLanjutkan dari dashboard setelah kuota pulih.`,
+            )
+            .catch((error: unknown) =>
+              deps.log.warn({ err: String(error) }, 'notifikasi kuota gagal'),
+            );
         },
       })
     : undefined;
