@@ -18,6 +18,11 @@ const APPROVAL_ENV = {
   TELEGRAM_WEBHOOK_SECRET: 'e2e-telegram-secret',
   TELEGRAM_API_BASE: 'http://127.0.0.1:5679/telegram',
   APPROVAL_LINK_SECRET: 'e2e-approval-link-secret',
+  PUBLISH_PROVIDER: 'tebar',
+  TEBAR_API_KEY: 'tb_e2e',
+  TEBAR_API_BASE: 'http://127.0.0.1:5679/tebar/v1',
+  TEBAR_ACCOUNT_IDS: 'acc-e2e-ig',
+  TEBAR_WEBHOOK_SECRET: 'whsec_e2e',
 };
 
 /**

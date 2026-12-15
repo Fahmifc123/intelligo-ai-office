@@ -37,6 +37,8 @@ export const WebServerEnv = z.object({
   TELEGRAM_WEBHOOK_SECRET: optionalString,
   TELEGRAM_API_BASE: z.url().default('https://api.telegram.org'),
   APPROVAL_LINK_SECRET: optionalString,
+  /** Signing secret (whsec_...) of the Tebar webhook endpoint /api/tebar/webhook. */
+  TEBAR_WEBHOOK_SECRET: optionalString,
 });
 export type WebServerEnv = z.infer<typeof WebServerEnv>;
 
@@ -126,7 +128,20 @@ export const WorkerEnv = z.object({
     z.url().optional(),
   ),
   /** Publisher (Fase 10). Only the publisher stage reads these. */
-  PUBLISH_PROVIDER: z.enum(['meta', 'postiz']).default('meta'),
+  PUBLISH_PROVIDER: z.enum(['tebar', 'meta', 'postiz']).default('tebar'),
+  /** Tebar.app API (default publisher): key with write scope, kept only in the worker env. */
+  TEBAR_API_KEY: optionalString,
+  TEBAR_API_BASE: z.url().default('https://api.tebar.app/v1'),
+  /** Comma-separated Tebar account ids used when an item names no accounts. */
+  TEBAR_ACCOUNT_IDS: z
+    .string()
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
   META_IG_USER_ID: optionalString,
   META_ACCESS_TOKEN: optionalString,
   META_GRAPH_BASE: z.url().default('https://graph.facebook.com/v21.0'),

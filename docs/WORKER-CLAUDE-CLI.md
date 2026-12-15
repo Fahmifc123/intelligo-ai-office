@@ -51,3 +51,26 @@ mengikuti jalur coba ulang lalu `needs_human`. Ulangi langkah 2 dan 3, restart w
 4. Bila ide memakai foto pembicara, ilustrasi AI dilewati sama sekali.
 
 Kuota Codex habis diperlakukan sama seperti kuota Claude: pipeline dijeda dan Telegram diberi tahu.
+
+# Publikasi lewat Tebar
+
+1. Di dashboard Tebar: buat API key dengan akses baca-tulis. Simpan sebagai `TEBAR_API_KEY` di env
+   worker saja.
+2. Ambil id akun Instagram: `curl -H "Authorization: Bearer $TEBAR_API_KEY" https://api.tebar.app/v1/accounts`,
+   isi `TEBAR_ACCOUNT_IDS` (pisahkan koma bila lebih dari satu).
+3. Daftarkan webhook (`POST /v1/webhooks`) ke `https://<domain dashboard>/api/tebar/webhook` dengan
+   event `post.published` dan `post.failed`. Simpan `secret` (`whsec_...`) yang muncul sekali sebagai
+   `TEBAR_WEBHOOK_SECRET` di env web (Vercel).
+4. Matikan dry-run di Pengaturan bila sudah siap tayang sungguhan.
+
+Alur: setelah Fahmi menyetujui di gerbang final, Publisher mengirim post ke Tebar beserta jadwalnya
+dan status menjadi "Terjadwal". Tebar yang menayangkan pada waktunya, lalu webhook mengubah status
+menjadi "Tayang" (dengan permalink) atau "Gagal" (dengan alasannya).
+
+Pengaman:
+- Publisher menolak item tanpa `approved_at` dan `approved_by`.
+- Setiap post memakai `Idempotency-Key` yang disimpan sebelum request, jadi coba ulang atau worker
+  yang mati di tengah jalan tidak pernah membuat post ganda.
+- Webhook dicek tanda tangannya (HMAC-SHA256, toleransi 5 menit) dan event ganda diabaikan.
+- "Ulangi" pada item gagal meminta Tebar mencoba ulang post yang sama, bukan membuat post baru.
+- Jadwal item yang sudah ada di Tebar diubah langsung di Tebar.

@@ -57,6 +57,8 @@ test('Dua gerbang: ide disetujui Fahmi, produksi berjalan, lalu persetujuan fina
     expect.arrayContaining(['strategist', 'designer', 'copywriter', 'reviewer', 'gatekeeper']),
   );
 
+  // Live publishing (mock Tebar): the approved post is handed to Tebar with its schedule.
+  await db().query('update public.settings set dry_run = false');
   await card.getByLabel('Jadwal tayang (WIB, opsional)').fill('2030-01-06T19:00');
   await card.getByRole('button', { name: 'Setujui', exact: true }).click();
   await expect.poll(() => status(title), { timeout: 30_000 }).toBe('scheduled');
@@ -65,10 +67,12 @@ test('Dua gerbang: ide disetujui Fahmi, produksi berjalan, lalu persetujuan fina
     approved_by: string;
     scheduled_at: Date;
     human_notes: { stage: string; decision: string }[];
+    post_ids: { tebar?: { post_id?: string } };
   }>(
-    'select approved_via, approved_by, scheduled_at, human_notes from public.content_items where title = $1',
+    'select approved_via, approved_by, scheduled_at, human_notes, post_ids from public.content_items where title = $1',
     [title],
   );
+  expect(row.rows[0]?.post_ids.tebar?.post_id).toMatch(/^tp\d+$/);
   expect(row.rows[0]?.approved_via).toBe('ui');
   expect(row.rows[0]?.approved_by).toBe('owner');
   expect(row.rows[0]?.scheduled_at.toISOString()).toBe('2030-01-06T12:00:00.000Z');

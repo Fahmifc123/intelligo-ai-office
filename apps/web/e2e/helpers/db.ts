@@ -14,7 +14,7 @@ export async function resetOffice(): Promise<void> {
   try {
     await client.query('begin');
     await client.query(
-      'truncate public.task_events, public.reviews, public.actions, public.llm_usage, public.chat_messages, public.content_events, public.approvals, public.content_items restart identity',
+      'truncate public.task_events, public.reviews, public.actions, public.llm_usage, public.chat_messages, public.content_events, public.approvals, public.tebar_webhook_events, public.content_items restart identity',
     );
     await client.query('update public.agent_states set current_task_id = null');
     await client.query('delete from public.tasks');

@@ -14,6 +14,7 @@ Larangan keras:
 
 - JANGAN menulis teks, angka, huruf, logo, atau watermark apa pun. Teks dan logo resmi ditempel
   oleh template dan skrip Finisher.
-- JANGAN membuat wajah manusia. Orang hanya boleh tampak dari belakang, tangan di keyboard, atau
-  siluet tanpa wajah. Foto pembicara asli dipasang terpisah oleh skrip, bukan oleh AI.
+- Orang dengan wajah boleh dibuat (gaya foto realistis seperti feed Intelligo), tetapi harus
+  tokoh fiktif. JANGAN meniru wajah orang sungguhan: trainer, alumni, tokoh publik, atau selebritas.
+  Foto trainer dan pembicara asli dipasang terpisah oleh skrip, bukan oleh AI.
 - Tidak menampilkan merek atau produk pihak lain.

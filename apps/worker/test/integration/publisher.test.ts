@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { startMockN8nServer, type MockN8nServer } from '../../scripts/mock-n8n-server';
 import { publisherHandlers } from '../../src/content/handlers/publisher';
 import { MetaPublisher } from '../../src/content/publish/meta';
+import { TebarClient } from '../../src/content/publish/tebar';
 import { ContentRunner } from '../../src/content/runner';
 import { loadContent } from '../../src/content/store';
 import { createTestLogger } from '../../src/lib/log';
@@ -27,7 +28,10 @@ describe.skipIf(!hasTestDatabase)('publisher (database, mock Graph API)', () => 
   });
 
   const runner = (dryRun: boolean) => {
-    const env = testEnv(t.url, { DRY_RUN: dryRun ? 'true' : 'false' });
+    const env = testEnv(t.url, {
+      DRY_RUN: dryRun ? 'true' : 'false',
+      PUBLISH_PROVIDER: 'meta',
+    });
     const handlers = publisherHandlers({
       db: t.db,
       env,
@@ -154,5 +158,108 @@ describe.skipIf(!hasTestDatabase)('publisher (database, mock Graph API)', () => 
     expect(await r.tick(handlers[1])).toBe(true);
     expect((await loadContent(t.db, id))?.status).toBe('posted');
     expect(mock.calls.map((c) => c.workflow)).toContain('graph:POST 1789/media_publish');
+  });
+
+  describe('Tebar', () => {
+    const tebarRunner = () => {
+      const env = testEnv(t.url, {
+        DRY_RUN: 'false',
+        PUBLISH_PROVIDER: 'tebar',
+        TEBAR_API_KEY: 'tb_test',
+        TEBAR_ACCOUNT_IDS: 'acc-ig',
+      });
+      const handlers = publisherHandlers({
+        db: t.db,
+        env,
+        provider: undefined,
+        tebar: new TebarClient({
+          apiKey: 'tb_test',
+          apiBase: `${mock.url.replace(/\/webhook$/, '')}/tebar/v1`,
+        }),
+        telegram: undefined,
+      });
+      return {
+        handlers,
+        runner: new ContentRunner({
+          db: t.db,
+          log: createTestLogger(),
+          orgId: TEST_ORG_ID,
+          handlers,
+        }),
+      };
+    };
+
+    it('hands an approved item to Tebar once, with schedule and idempotency key', async () => {
+      await t.db.query('update public.settings set dry_run = false');
+      const id = await insert('approved', true);
+      const when = new Date(Date.now() + 86_400_000);
+      await t.db.query('update public.content_items set scheduled_at = $2 where id = $1', [
+        id,
+        when,
+      ]);
+      const { runner: r, handlers } = tebarRunner();
+      // With Tebar only the approved stage exists; Tebar keeps the schedule.
+      expect(handlers).toHaveLength(1);
+      const [approved] = handlers;
+      if (!approved) throw new Error('tahap approved hilang');
+      expect(await r.tick(approved)).toBe(true);
+      const item = await loadContent(t.db, id);
+      expect(item?.status).toBe('scheduled');
+      expect(item?.post_ids?.tebar).toMatchObject({
+        post_id: expect.stringMatching(/^tp\d+$/),
+        status: 'scheduled',
+      });
+      const posts = mock.calls.filter((c) => c.workflow === 'tebar:POST posts');
+      expect(posts).toHaveLength(1);
+      const call = posts[0]?.body as {
+        body: { scheduled_at: string; targets: unknown[]; media_urls: string[]; content: string };
+        idempotencyKey: string;
+        bearer: boolean;
+      };
+      expect(call.bearer).toBe(true);
+      expect(call.idempotencyKey).toMatch(/^intelligo-[0-9a-f]{40}$/);
+      expect(call.body.scheduled_at).toBe(when.toISOString());
+      expect(call.body.targets).toEqual([{ account_id: 'acc-ig' }]);
+      expect(call.body.media_urls).toHaveLength(3);
+      expect(call.body.content).toContain('#data');
+    });
+
+    it('a crash after the request replays the same post instead of posting twice', async () => {
+      await t.db.query('update public.settings set dry_run = false');
+      const id = await insert('approved', true);
+      const { runner: r, handlers } = tebarRunner();
+      const [approved] = handlers;
+      if (!approved) throw new Error('tahap approved hilang');
+      expect(await r.tick(approved)).toBe(true);
+      // Simulate: Tebar accepted but the answer was never saved, item back to approved.
+      const key = (await loadContent(t.db, id))?.post_ids?.tebar as {
+        idempotency_key: string;
+        post_id: string;
+      };
+      await t.db.query(
+        `update public.content_items set status = 'approved', post_ids = jsonb_build_object('tebar', jsonb_build_object('idempotency_key', $2::text)) where id = $1`,
+        [id, key.idempotency_key],
+      );
+      expect(await r.tick(approved)).toBe(true);
+      const posts = mock.calls.filter((c) => c.workflow === 'tebar:POST posts');
+      expect(posts).toHaveLength(2);
+      expect(
+        new Set(posts.map((p) => (p.body as { idempotencyKey: string }).idempotencyKey)).size,
+      ).toBe(1);
+      expect((await loadContent(t.db, id))?.post_ids?.tebar).toMatchObject({
+        post_id: key.post_id,
+      });
+    });
+
+    it('refuses an item without a recorded approver and never calls Tebar', async () => {
+      await t.db.query('update public.settings set dry_run = false');
+      const id = await insert('approved', false);
+      const { runner: r, handlers } = tebarRunner();
+      const [approved] = handlers;
+      if (!approved) throw new Error('tahap approved hilang');
+      expect(await r.tick(approved)).toBe(true);
+      expect(mock.calls.filter((c) => c.workflow.startsWith('tebar:'))).toEqual([]);
+      expect((await loadContent(t.db, id))?.status).toBe('approved');
+    });
   });
 });

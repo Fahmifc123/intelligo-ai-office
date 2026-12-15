@@ -64,6 +64,7 @@ function reply(
  */
 export function startMockN8nServer(secret: string, port = 0, log = false): Promise<MockN8nServer> {
   const calls: MockCall[] = [];
+  const tebarPosts = new Map<string, { id: string; status: string; targets: unknown[] }>();
   const server = createServer((req, res) => {
     const send = (status: number, json: unknown): void => {
       res.writeHead(status, { 'content-type': 'application/json' });
@@ -73,6 +74,42 @@ export function startMockN8nServer(secret: string, port = 0, log = false): Promi
     if (req.url === '/__calls') {
       if (req.method === 'DELETE') calls.length = 0;
       return send(200, calls);
+    }
+    // Tebar API stand-in: honours Idempotency-Key like the real API (replay, no second post).
+    const tebar = req.url?.match(/^\/tebar\/v1\/(posts(?:\/[^/]+(?:\/retry)?)?)$/);
+    if (tebar?.[1]) {
+      const path = tebar[1];
+      let rawTebar = '';
+      req.on('data', (chunk: Buffer) => {
+        rawTebar += chunk.toString('utf8');
+      });
+      req.on('end', () => {
+        const key = String(req.headers['idempotency-key'] ?? '');
+        const auth = String(req.headers.authorization ?? '');
+        calls.push({
+          workflow: `tebar:${req.method ?? 'GET'} ${path}`,
+          body: {
+            body: parseOrRaw(rawTebar),
+            idempotencyKey: key,
+            bearer: auth.startsWith('Bearer '),
+          },
+          signatureValid: true,
+          receivedAt: new Date().toISOString(),
+        });
+        if (req.method === 'POST' && path === 'posts') {
+          const existing = tebarPosts.get(key);
+          if (existing) {
+            res.setHeader('Idempotent-Replayed', 'true');
+            return send(200, existing);
+          }
+          const post = { id: `tp${tebarPosts.size + 1}`, status: 'scheduled', targets: [] };
+          if (key) tebarPosts.set(key, post);
+          return send(201, post);
+        }
+        if (req.method === 'POST' && path.endsWith('/retry')) return send(200, { ok: true });
+        return send(200, { id: path.split('/')[1], status: 'scheduled', targets: [] });
+      });
+      return;
     }
     // Instagram Graph API stand-in for the publisher (Fase 10).
     const graph = req.url?.match(/^\/graph\/([^?]+)(?:\?(.*))?$/);
@@ -173,4 +210,12 @@ export function startMockN8nServer(secret: string, port = 0, log = false): Promi
       });
     });
   });
+}
+
+function parseOrRaw(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
 }

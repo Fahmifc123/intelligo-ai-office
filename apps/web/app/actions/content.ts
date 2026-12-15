@@ -131,12 +131,18 @@ export async function rescheduleContent(input: z.input<typeof Reschedule>): Prom
     const admin = getAdminSupabase();
     const { data: item } = await admin
       .from('content_items')
-      .select('status, human_notes')
+      .select('status, human_notes, post_ids')
       .eq('id', parsed.data.contentId)
       .eq('org_id', viewer.orgId)
       .maybeSingle();
     if (!item || !['approved', 'scheduled'].includes(String(item.status)))
       throw new UserError('Jadwal hanya bisa diubah untuk konten yang disetujui dan belum tayang.');
+    const tebarPost = z
+      .object({ tebar: z.object({ post_id: z.string() }) })
+      .safeParse(item.post_ids);
+    if (tebarPost.success) {
+      throw new UserError('Konten sudah dijadwalkan di Tebar. Ubah jadwalnya langsung di Tebar.');
+    }
     const when = parsed.data.scheduledAt.toISOString();
     const notes = Array.isArray(item.human_notes) ? item.human_notes : [];
     const { error } = await admin

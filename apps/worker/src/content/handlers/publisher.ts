@@ -5,6 +5,7 @@ import type { Db } from '../../lib/db';
 import type { TelegramClient } from '../notify/telegram';
 import { MetaPublisher } from '../publish/meta';
 import { PostizPublisher } from '../publish/postiz';
+import { TebarClient, TebarState, tebarIdempotencyKey } from '../publish/tebar';
 import { PublishError, type InstagramPostState, type PublishProvider } from '../publish/types';
 import type { StageContext, StageHandler, StageResult } from '../runner';
 import { loadContent, logContentEvent, patchContent } from '../store';
@@ -19,7 +20,13 @@ const PostState = z
   })
   .passthrough();
 
+export function createTebarClient(env: WorkerEnv): TebarClient | undefined {
+  if (env.PUBLISH_PROVIDER !== 'tebar' || !env.TEBAR_API_KEY) return undefined;
+  return new TebarClient({ apiKey: env.TEBAR_API_KEY, apiBase: env.TEBAR_API_BASE });
+}
+
 export function createPublishProvider(env: WorkerEnv): PublishProvider | undefined {
+  if (env.PUBLISH_PROVIDER === 'tebar') return undefined;
   if (env.PUBLISH_PROVIDER === 'postiz') {
     if (!env.POSTIZ_API_URL || !env.POSTIZ_API_KEY || !env.POSTIZ_INTEGRATION_ID) return undefined;
     return new PostizPublisher({
@@ -40,6 +47,7 @@ export interface PublisherDeps {
   db: Db;
   env: WorkerEnv;
   provider: PublishProvider | undefined;
+  tebar?: TebarClient | undefined;
   telegram: TelegramClient | undefined;
 }
 
@@ -69,7 +77,13 @@ async function publishItem(
   if (!fresh || fresh.status !== from || !fresh.approved_at || !fresh.approved_by) {
     throw new PublishError('Konten belum disetujui Fahmi; tidak diposting.');
   }
-  if (from === 'approved' && fresh.scheduled_at && fresh.scheduled_at.getTime() > Date.now()) {
+  // Tebar keeps its own schedule: the post is handed over right after approval.
+  if (
+    deps.env.PUBLISH_PROVIDER !== 'tebar' &&
+    from === 'approved' &&
+    fresh.scheduled_at &&
+    fresh.scheduled_at.getTime() > Date.now()
+  ) {
     return { to: 'scheduled', summary: `Dijadwalkan tayang ${fresh.scheduled_at.toISOString()}` };
   }
   const postIds = fresh.post_ids ?? {};
@@ -96,6 +110,7 @@ async function publishItem(
       summary: 'Mode dry-run: tidak diposting',
     };
   }
+  if (deps.env.PUBLISH_PROVIDER === 'tebar') return scheduleOnTebar(deps, fresh, ctx);
   if (!deps.provider) {
     throw new PublishError(
       deps.env.PUBLISH_PROVIDER === 'postiz'
@@ -128,6 +143,71 @@ async function publishItem(
   };
 }
 
+/**
+ * Hands an approved item to Tebar (with its schedule). The item becomes `scheduled`; the Tebar
+ * webhook (/api/tebar/webhook) moves it to `posted` or `failed`. The idempotency key is saved
+ * before the request, so a crash or retry can never create a second post.
+ */
+async function scheduleOnTebar(
+  deps: PublisherDeps,
+  item: ContentItemRow,
+  ctx: StageContext,
+): Promise<StageResult> {
+  if (!deps.tebar) throw new PublishError('TEBAR_API_KEY belum diisi di worker.');
+  const accountIds =
+    item.tebar_accounts.length > 0 ? item.tebar_accounts : deps.env.TEBAR_ACCOUNT_IDS;
+  if (accountIds.length === 0) {
+    throw new PublishError('Akun Tebar tujuan belum diisi (TEBAR_ACCOUNT_IDS atau akun di item).');
+  }
+  if (item.asset_urls.length === 0) throw new PublishError('Konten belum punya gambar.');
+  const postIds = item.post_ids ?? {};
+  const previous: TebarState = TebarState.safeParse(postIds.tebar).data ?? {};
+  const save = (state: TebarState) =>
+    patchContent(deps.db, item.id, { post_ids: { ...postIds, tebar: state } });
+
+  // Retry from the dashboard after a failure: ask Tebar to retry the same post.
+  if (previous.post_id && previous.status === 'failed') {
+    await ctx.progress('Meminta Tebar mencoba ulang');
+    await deps.tebar.retryPost(previous.post_id);
+    const state = { ...previous, status: 'scheduled', retried: (previous.retried ?? 0) + 1 };
+    return {
+      to: 'scheduled',
+      patch: { post_ids: { ...postIds, tebar: state } },
+      summary: 'Dicoba ulang di Tebar',
+    };
+  }
+  if (previous.post_id) {
+    return { to: 'scheduled', summary: 'Sudah ada di Tebar (tidak dikirim ulang)' };
+  }
+  const key = previous.idempotency_key ?? tebarIdempotencyKey(item);
+  await save({ ...previous, idempotency_key: key });
+  await ctx.progress(`Mengirim ke Tebar (${accountIds.length} akun)`);
+  const post = await deps.tebar.createPost({
+    item,
+    accountIds,
+    scheduledAt:
+      item.scheduled_at && item.scheduled_at.getTime() > Date.now() ? item.scheduled_at : null,
+    idempotencyKey: key,
+  });
+  const state: TebarState = { idempotency_key: key, post_id: post.id, status: post.status };
+  await logContentEvent(deps.db, {
+    orgId: ctx.orgId,
+    actor: 'publisher',
+    agentId: ctx.agentId,
+    contentId: item.id,
+    type: 'handoff',
+    message: item.scheduled_at
+      ? `Dijadwalkan di Tebar untuk ${item.scheduled_at.toISOString()}`
+      : 'Dikirim ke Tebar untuk tayang sekarang',
+    payload: { post_id: post.id, status: post.status, accounts: accountIds.length },
+  });
+  return {
+    to: 'scheduled',
+    patch: { post_ids: { ...postIds, tebar: state } },
+    summary: 'Dijadwalkan di Tebar',
+  };
+}
+
 export function publisherHandlers(deps: PublisherDeps): StageHandler[] {
   const onGiveUp = async (item: ContentItemRow, message: string): Promise<void> => {
     await deps.telegram
@@ -141,11 +221,17 @@ export function publisherHandlers(deps: PublisherDeps): StageHandler[] {
       process: (item, ctx) => publishItem(deps, item, ctx, 'approved'),
       onGiveUp,
     },
-    {
-      role: 'publisher',
-      from: 'scheduled',
-      process: (item, ctx) => publishItem(deps, item, ctx, 'scheduled'),
-      onGiveUp,
-    },
+    // With Tebar the schedule lives at Tebar and its webhook finishes the item.
+    ...(deps.env.PUBLISH_PROVIDER === 'tebar'
+      ? []
+      : [
+          {
+            role: 'publisher' as const,
+            from: 'scheduled' as const,
+            process: (item: ContentItemRow, ctx: StageContext) =>
+              publishItem(deps, item, ctx, 'scheduled'),
+            onGiveUp,
+          },
+        ]),
   ];
 }

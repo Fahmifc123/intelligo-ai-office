@@ -249,7 +249,7 @@ function NewIdeaForm({
           className="rounded-lg border border-line bg-surface-2 px-2 py-1.5 text-sm font-normal"
         />
         <span className="font-normal text-muted">
-          Foto asli dipakai apa adanya. Tanpa foto, cover memakai ilustrasi tanpa wajah.
+          Foto asli dipakai apa adanya. Tanpa foto, cover memakai ilustrasi AI dengan tokoh fiktif.
         </span>
       </label>
       <label className="grid gap-1 text-xs font-semibold">
