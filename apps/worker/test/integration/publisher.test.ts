@@ -55,9 +55,9 @@ describe.skipIf(!hasTestDatabase)('publisher (database, mock Graph API)', () => 
   const insert = async (status: string, approved: boolean, slides = 3): Promise<string> => {
     const urls = Array.from({ length: slides }, (_, i) => `https://cdn.test/${i + 1}.jpg`);
     const result = await t.db.query<{ id: string }>(
-      `insert into public.content_items (org_id, title, status, caption, hashtags, asset_urls, approved_at)
-       values ($1, 'Promo', $2::content_status, 'Caption', '{#data}', $3, $4) returning id::text`,
-      [TEST_ORG_ID, status, urls, approved ? new Date() : null],
+      `insert into public.content_items (org_id, title, status, caption, hashtags, asset_urls, approved_at, approved_by)
+       values ($1, 'Promo', $2::content_status, 'Caption', '{#data}', $3, $4, $5) returning id::text`,
+      [TEST_ORG_ID, status, urls, approved ? new Date() : null, approved ? 'fahmi' : null],
     );
     return result.rows[0]?.id ?? '';
   };
@@ -122,6 +122,18 @@ describe.skipIf(!hasTestDatabase)('publisher (database, mock Graph API)', () => 
     const waiting = await insert('awaiting_approval', false);
     expect(await r.tick(handlers[0])).toBe(false);
     expect((await loadContent(t.db, waiting))?.status).toBe('awaiting_approval');
+  });
+
+  it('refuses an item that has approved_at but no recorded approver', async () => {
+    const id = await insert('approved', true);
+    await t.db.query('update public.content_items set approved_by = null where id = $1', [id]);
+    await t.db.query('update public.settings set dry_run = false');
+    const { runner: r, handlers } = runner(false);
+    await r.tick(handlers[0]);
+    expect(mock.calls).toEqual([]);
+    const item = await loadContent(t.db, id);
+    expect(item?.status).toBe('approved');
+    expect(item?.review_notes).toContain('belum disetujui');
   });
 
   it('holds a scheduled post until its time', async () => {

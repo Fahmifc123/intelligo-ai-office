@@ -5,14 +5,20 @@ import {
   CONTENT_FORMATS,
   CONTENT_PILLARS,
   CONTENT_STATUS_LABELS,
+  ContentBrief,
   ContentPillar,
   type ContentFormat,
   type MemberRole,
 } from '@intelligo/shared';
 import Image from 'next/image';
 import { useState, useTransition } from 'react';
-import { addContentIdea, decideContent, retryContent } from '@/app/actions/content';
-import { formatTimeWib } from '@/lib/format';
+import {
+  addContentIdea,
+  decideContent,
+  rescheduleContent,
+  retryContent,
+} from '@/app/actions/content';
+import { formatDateTimeWib, formatTimeWib } from '@/lib/format';
 import type { ContentItemRow, OfficeSnapshot } from '@/lib/office/types';
 
 const PILLAR_LABELS: Record<ContentPillar, string> = {
@@ -29,6 +35,19 @@ const FORMAT_LABELS: Record<ContentFormat, string> = {
   reel: 'Reel',
 };
 
+const DECISION_LABELS: Record<string, string> = {
+  approve: 'setuju',
+  revise: 'revisi',
+  reject: 'tolak',
+  schedule: 'ubah jadwal',
+};
+
+/** Date as the value of a datetime-local input in WIB. */
+function toWibInput(date: Date | null): string {
+  if (!date) return '';
+  return new Date(date.getTime() + 7 * 3600_000).toISOString().slice(0, 16);
+}
+
 const ATTENTION = new Set(['needs_human', 'failed', 'revision_requested']);
 
 interface Props {
@@ -42,7 +61,9 @@ export function ContentTab({ snapshot, role, onError }: Props) {
   const items = Object.values(snapshot.contentItems).sort(
     (a, b) => b.updated_at.getTime() - a.updated_at.getTime(),
   );
+  const ideas = items.filter((i) => i.status === 'awaiting_brief_approval');
   const waiting = items.filter((i) => i.status === 'awaiting_approval');
+  const upcoming = items.filter((i) => i.status === 'approved' || i.status === 'scheduled');
   const attention = items.filter((i) => ATTENTION.has(i.status));
   const canAdd = role === 'owner' || role === 'staff';
   const isOwner = role === 'owner';
@@ -56,15 +77,36 @@ export function ContentTab({ snapshot, role, onError }: Props) {
       ) : null}
       {canAdd ? <NewIdeaForm snapshot={snapshot} onError={onError} /> : null}
 
+      <section aria-label="Persetujuan ide" className="grid gap-2">
+        <h3 className="text-xs font-bold tracking-wide text-muted uppercase">
+          Gerbang 1: persetujuan ide ({ideas.length})
+        </h3>
+        {ideas.length === 0 ? <p className="text-sm text-muted">Belum ada.</p> : null}
+        {ideas.map((item) => (
+          <ContentCard key={item.id} item={item} canDecide={isOwner} onError={onError} />
+        ))}
+      </section>
+
       <section aria-label="Meja Approval" className="grid gap-2">
         <h3 className="text-xs font-bold tracking-wide text-muted uppercase">
-          Menunggu approval Fahmi ({waiting.length})
+          Gerbang 2: persetujuan final ({waiting.length})
         </h3>
         {waiting.length === 0 ? <p className="text-sm text-muted">Belum ada.</p> : null}
         {waiting.map((item) => (
           <ContentCard key={item.id} item={item} canDecide={isOwner} onError={onError} />
         ))}
       </section>
+
+      {upcoming.length > 0 ? (
+        <section aria-label="Siap tayang" className="grid gap-2">
+          <h3 className="text-xs font-bold tracking-wide text-muted uppercase">
+            Disetujui, menunggu tayang ({upcoming.length})
+          </h3>
+          {upcoming.map((item) => (
+            <ContentCard key={item.id} item={item} canDecide={isOwner} onError={onError} />
+          ))}
+        </section>
+      ) : null}
 
       {attention.length > 0 ? (
         <section aria-label="Perlu perhatian" className="grid gap-2">
@@ -79,7 +121,10 @@ export function ContentTab({ snapshot, role, onError }: Props) {
 
       <section aria-label="Pipeline konten" className="grid gap-2">
         <h3 className="text-xs font-bold tracking-wide text-muted uppercase">Pipeline</h3>
-        {CONTENT_BOARD_COLUMNS.filter((s) => s !== 'awaiting_approval').map((status) => {
+        {CONTENT_BOARD_COLUMNS.filter(
+          (s) =>
+            !['awaiting_brief_approval', 'awaiting_approval', 'approved', 'scheduled'].includes(s),
+        ).map((status) => {
           const column = items.filter((i) => i.status === status);
           return (
             <details key={status} open={column.length > 0 && status !== 'posted'}>
@@ -235,6 +280,9 @@ function ContentCard({
 }) {
   const [note, setNote] = useState('');
   const [revising, setRevising] = useState(false);
+  const [schedule, setSchedule] = useState(toWibInput(item.scheduled_at));
+  const gate = item.status === 'awaiting_brief_approval' || item.status === 'awaiting_approval';
+  const brief = ContentBrief.safeParse(item.brief);
   const [pending, startTransition] = useTransition();
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>): void => {
     startTransition(async () => {
@@ -255,6 +303,32 @@ function ContentCard({
           {CONTENT_STATUS_LABELS[item.status]}
         </span>
       </header>
+      {item.status === 'awaiting_brief_approval' && brief.success ? (
+        <div className="grid gap-1 rounded-lg bg-surface-2 p-2.5 text-sm" data-testid="brief">
+          <p>
+            <span className="font-semibold">Hook:</span> {brief.data.hooks.join(' / ')}
+          </p>
+          <p>
+            <span className="font-semibold">Angle:</span> {brief.data.angle}
+          </p>
+          <ol className="list-decimal pl-5">
+            {brief.data.slides.map((s, i) => (
+              <li key={i}>
+                {s.heading}
+                {s.body ? <span className="text-muted"> - {s.body}</span> : null}
+              </li>
+            ))}
+          </ol>
+          <p>
+            <span className="font-semibold">CTA:</span> {brief.data.cta}
+          </p>
+        </div>
+      ) : null}
+      {item.scheduled_at ? (
+        <p className="text-xs text-muted">
+          Jadwal tayang: {formatDateTimeWib(item.scheduled_at)} WIB
+        </p>
+      ) : null}
       {item.asset_urls.length > 0 ? (
         <ol className="flex snap-x gap-1.5 overflow-x-auto pb-1" aria-label="Slide">
           {item.asset_urls.map((url, i) => (
@@ -279,14 +353,25 @@ function ContentCard({
       {item.hashtags?.length ? (
         <p className="text-xs text-muted">{item.hashtags.join(' ')}</p>
       ) : null}
-      {item.review_notes && item.status !== 'awaiting_approval' ? (
+      {item.review_notes && !gate ? (
         <p className="rounded-lg bg-surface-2 px-2 py-1.5 text-xs">
           <span className="font-semibold">Catatan:</span> {item.review_notes}
         </p>
       ) : null}
 
-      {canDecide && item.status === 'awaiting_approval' ? (
+      {canDecide && gate ? (
         <div className="grid gap-2">
+          {item.status === 'awaiting_approval' ? (
+            <label className="grid gap-1 text-xs font-semibold">
+              Jadwal tayang (WIB, opsional)
+              <input
+                type="datetime-local"
+                value={schedule}
+                onChange={(e) => setSchedule(e.target.value)}
+                className="rounded-lg border border-line bg-surface-2 px-2 py-1.5 text-sm font-normal"
+              />
+            </label>
+          ) : null}
           {revising ? (
             <label className="grid gap-1 text-xs font-semibold">
               Catatan revisi
@@ -302,10 +387,20 @@ function ContentCard({
             <button
               type="button"
               disabled={pending}
-              onClick={() => run(() => decideContent({ contentId: item.id, decision: 'approve' }))}
+              onClick={() =>
+                run(() =>
+                  decideContent({
+                    contentId: item.id,
+                    decision: 'approve',
+                    ...(item.status === 'awaiting_approval' && schedule
+                      ? { scheduledAt: schedule }
+                      : {}),
+                  }),
+                )
+              }
               className="rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-accent-ink disabled:opacity-50"
             >
-              Approve
+              {item.status === 'awaiting_brief_approval' ? 'Setujui ide' : 'Setujui'}
             </button>
             <button
               type="button"
@@ -340,7 +435,46 @@ function ContentCard({
           {item.status === 'failed' ? 'Coba posting lagi' : 'Kembalikan ke brief'}
         </button>
       ) : null}
-      {!canDecide && item.status === 'awaiting_approval' ? (
+      {canDecide && (item.status === 'approved' || item.status === 'scheduled') ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="grid gap-1 text-xs font-semibold">
+            Ubah jadwal (WIB)
+            <input
+              type="datetime-local"
+              value={schedule}
+              onChange={(e) => setSchedule(e.target.value)}
+              className="rounded-lg border border-line bg-surface-2 px-2 py-1.5 text-sm font-normal"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={pending || !schedule}
+            onClick={() =>
+              run(() => rescheduleContent({ contentId: item.id, scheduledAt: schedule }))
+            }
+            className="rounded-full border border-line px-3 py-1.5 text-sm font-semibold"
+          >
+            Simpan jadwal
+          </button>
+        </div>
+      ) : null}
+      {item.human_notes.length > 0 ? (
+        <details className="text-xs">
+          <summary className="cursor-pointer text-muted">
+            Riwayat keputusan ({item.human_notes.length})
+          </summary>
+          <ol className="mt-1 grid gap-1" data-testid="human-notes">
+            {item.human_notes.map((n, i) => (
+              <li key={i}>
+                {formatDateTimeWib(new Date(n.at))} · {n.by} ·{' '}
+                {n.stage === 'brief' ? 'ide' : 'final'} · {DECISION_LABELS[n.decision]}
+                {n.note ? `: ${n.note}` : ''}
+              </li>
+            ))}
+          </ol>
+        </details>
+      ) : null}
+      {!canDecide && gate ? (
         <p className="text-xs text-muted">Hanya Owner yang bisa memutuskan.</p>
       ) : null}
     </article>

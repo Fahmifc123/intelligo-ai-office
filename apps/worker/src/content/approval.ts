@@ -1,4 +1,10 @@
-import { ApprovalChannel, ApprovalDecision } from '@intelligo/shared';
+import {
+  ApprovalChannel,
+  ApprovalDecision,
+  ApprovalStage,
+  type ContentStatus,
+  type HumanNote,
+} from '@intelligo/shared';
 import { z } from 'zod';
 import type { Db, Queryable } from '../lib/db';
 import type { Logger } from '../lib/log';
@@ -8,26 +14,36 @@ const DecidedApproval = z.object({
   id: z.string(),
   org_id: z.string(),
   content_id: z.string(),
+  stage: ApprovalStage,
   channel: ApprovalChannel,
   decision: ApprovalDecision,
   note: z.string().nullable(),
   decided_by: z.string().nullable(),
+  decided_at: z.date(),
+  scheduled_at: z.date().nullable(),
   closed_at: z.date().nullable(),
 });
 
-/** Closes earlier rounds and opens a UI approval for the item. Returns the open channels. */
+/** Status an item waits in at each human gate. */
+export const GATE_STATUS: Record<ApprovalStage, ContentStatus> = {
+  brief: 'awaiting_brief_approval',
+  final: 'awaiting_approval',
+};
+
+/** Closes earlier rounds and opens a UI approval for the item at the given gate. */
 export async function openUiApproval(
   q: Queryable,
   orgId: string,
   contentId: string,
+  stage: ApprovalStage = 'final',
 ): Promise<void> {
   await q.query(
     `update public.approvals set closed_at = now() where content_id = $1 and closed_at is null`,
     [contentId],
   );
   await q.query(
-    `insert into public.approvals (org_id, content_id, channel) values ($1, $2, 'ui')`,
-    [orgId, contentId],
+    `insert into public.approvals (org_id, content_id, channel, stage) values ($1, $2, 'ui', $3)`,
+    [orgId, contentId, stage],
   );
 }
 
@@ -35,8 +51,13 @@ export type ApprovalOutcome = 'approved' | 'revision_requested' | 'rejected' | '
 
 /**
  * Applies a decision recorded on one approval channel. The first decision wins: the content
- * row is locked, and once it has left awaiting_approval every other channel is closed and
- * later decisions are ignored. Nothing is ever approved without a recorded human decision.
+ * row is locked, and once it has left the gate status every other channel is closed and later
+ * decisions are ignored. Nothing passes a gate without a recorded human decision, and every
+ * decision is appended to content_items.human_notes with who decided and when.
+ *
+ * Gate 1 (brief): approve starts production; revise sends the idea back to the strategist.
+ * Gate 2 (final): approve records approved_by / approved_at (and an optional posting time);
+ * revise sends the item back to the designer.
  */
 export async function applyApprovalDecision(
   db: Db,
@@ -45,7 +66,8 @@ export async function applyApprovalDecision(
 ): Promise<ApprovalOutcome> {
   return db.tx(async (q) => {
     const found = await q.query(
-      `select id::text, org_id::text, content_id::text, channel, decision, note, decided_by, closed_at
+      `select id::text, org_id::text, content_id::text, stage, channel, decision, note, decided_by,
+              decided_at, scheduled_at, closed_at
          from public.approvals where id = $1 and decided_at is not null for update`,
       [approvalId],
     );
@@ -54,6 +76,7 @@ export async function applyApprovalDecision(
     const approval = parsed.data;
     if (approval.closed_at) return 'ignored';
 
+    const gate = GATE_STATUS[approval.stage];
     // Lock the item so two channels deciding at once are serialized.
     const item = await q.query<{ status: string }>(
       'select status from public.content_items where id = $1 for update',
@@ -65,7 +88,7 @@ export async function applyApprovalDecision(
         [approval.content_id],
       );
     };
-    if (item.rows[0]?.status !== 'awaiting_approval') {
+    if (item.rows[0]?.status !== gate) {
       await close();
       log.info(
         { approvalId, channel: approval.channel },
@@ -75,44 +98,54 @@ export async function applyApprovalDecision(
     }
 
     const actor = approval.decided_by ?? 'fahmi';
+    const note: HumanNote = {
+      by: actor,
+      at: approval.decided_at.toISOString(),
+      stage: approval.stage,
+      decision: approval.decision,
+      note: approval.note,
+    };
+    await q.query(
+      `update public.content_items set human_notes = human_notes || $2::jsonb where id = $1`,
+      [approval.content_id, JSON.stringify([note])],
+    );
+
     let outcome: ApprovalOutcome;
     if (approval.decision === 'approve') {
-      await transition(
-        q,
-        approval.content_id,
-        'awaiting_approval',
-        'approved',
-        actor,
-        approval.note ?? undefined,
-      );
-      await q.query(`update public.content_items set approved_via = $2 where id = $1`, [
-        approval.content_id,
-        approval.channel,
-      ]);
+      const to: ContentStatus = approval.stage === 'brief' ? 'briefed' : 'approved';
+      await transition(q, approval.content_id, gate, to, actor, approval.note ?? undefined);
+      if (approval.stage === 'final') {
+        await q.query(
+          `update public.content_items
+              set approved_via = $2, approved_by = $3,
+                  scheduled_at = coalesce($4, scheduled_at)
+            where id = $1`,
+          [approval.content_id, approval.channel, actor, approval.scheduled_at],
+        );
+      }
       outcome = 'approved';
     } else if (approval.decision === 'revise') {
       const back = await transition(
         q,
         approval.content_id,
-        'awaiting_approval',
+        gate,
         'revision_requested',
         actor,
         approval.note ?? 'Revisi diminta Fahmi',
       );
-      // A human revision redoes the design and the caption from the brief.
+      // Human revisions win: gate 1 goes back to the strategist, gate 2 back to the designer.
       if (back?.status === 'revision_requested') {
-        await transition(q, approval.content_id, 'revision_requested', 'briefed', actor);
+        await transition(
+          q,
+          approval.content_id,
+          'revision_requested',
+          approval.stage === 'brief' ? 'idea' : 'briefed',
+          actor,
+        );
       }
       outcome = 'revision_requested';
     } else {
-      await transition(
-        q,
-        approval.content_id,
-        'awaiting_approval',
-        'rejected',
-        actor,
-        approval.note ?? undefined,
-      );
+      await transition(q, approval.content_id, gate, 'rejected', actor, approval.note ?? undefined);
       outcome = 'rejected';
     }
     await close();
@@ -123,7 +156,7 @@ export async function applyApprovalDecision(
       contentId: approval.content_id,
       type: outcome === 'approved' ? 'approved' : outcome === 'rejected' ? 'rejected' : 'revision',
       message: approval.note ?? undefined,
-      payload: { channel: approval.channel, approval_id: approval.id },
+      payload: { channel: approval.channel, approval_id: approval.id, stage: approval.stage },
     });
     return outcome;
   });

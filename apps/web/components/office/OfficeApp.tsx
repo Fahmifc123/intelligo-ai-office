@@ -140,8 +140,9 @@ function OfficeView({ store, realtime, viewer, banner, renderChat }: ViewProps) 
             labelsVisible={labelsVisible}
             onSelect={select}
             approvalCount={
-              Object.values(snapshot.contentItems).filter((c) => c.status === 'awaiting_approval')
-                .length
+              Object.values(snapshot.contentItems).filter(
+                (c) => c.status === 'awaiting_approval' || c.status === 'awaiting_brief_approval',
+              ).length
             }
             onApprovalDesk={() => setTab('content')}
           />

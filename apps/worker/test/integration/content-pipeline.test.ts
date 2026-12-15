@@ -65,12 +65,29 @@ describe.skipIf(!hasTestDatabase)('content pipeline foundation (database)', () =
     await expect(transition(t.db, id, 'idea', 'posted', 'strategist')).rejects.toThrow(
       /tidak diizinkan/,
     );
-    const moved = await transition(t.db, id, 'idea', 'briefed', 'strategist', 'brief siap');
-    expect(moved?.status).toBe('briefed');
+    // Gate 1: an idea can never skip the human brief approval.
+    await expect(transition(t.db, id, 'idea', 'briefed', 'strategist')).rejects.toThrow(
+      /tidak diizinkan/,
+    );
+    const moved = await transition(
+      t.db,
+      id,
+      'idea',
+      'awaiting_brief_approval',
+      'strategist',
+      'brief siap',
+    );
+    expect(moved?.status).toBe('awaiting_brief_approval');
     // A stale `from` (already moved) changes nothing.
-    expect(await transition(t.db, id, 'idea', 'briefed', 'strategist')).toBeUndefined();
+    expect(
+      await transition(t.db, id, 'idea', 'awaiting_brief_approval', 'strategist'),
+    ).toBeUndefined();
     expect(await events(id)).toEqual([
-      { type: 'transition', actor: 'strategist', payload: { from: 'idea', to: 'briefed' } },
+      {
+        type: 'transition',
+        actor: 'strategist',
+        payload: { from: 'idea', to: 'awaiting_brief_approval' },
+      },
     ]);
   });
 
@@ -100,7 +117,11 @@ describe.skipIf(!hasTestDatabase)('content pipeline foundation (database)', () =
       from: 'idea',
       async process(_item, ctx) {
         await ctx.progress('Brainstorm hook');
-        return { to: 'briefed', patch: { brief: { cta: 'Daftar' } }, summary: 'Brief selesai' };
+        return {
+          to: 'awaiting_brief_approval',
+          patch: { brief: { cta: 'Daftar' } },
+          summary: 'Brief selesai',
+        };
       },
     };
     const runner = new ContentRunner({
@@ -111,7 +132,7 @@ describe.skipIf(!hasTestDatabase)('content pipeline foundation (database)', () =
     });
     expect(await runner.tick(handler)).toBe(true);
     const item = await loadContent(t.db, id);
-    expect(item?.status).toBe('briefed');
+    expect(item?.status).toBe('awaiting_brief_approval');
     expect(item?.brief).toEqual({ cta: 'Daftar' });
     expect(item?.locked_by).toBeNull();
     expect((await events(id)).map((e) => e.type)).toEqual([
@@ -186,23 +207,8 @@ describe.skipIf(!hasTestDatabase)('content pipeline foundation (database)', () =
       log: createTestLogger(),
       orgId: TEST_ORG_ID,
       handlers,
+      onBriefGate: (item) => openUiApproval(t.db, TEST_ORG_ID, item.id, 'brief'),
     });
-    const [a, b] = [await insert('Promo Batch 22'), await insert('Tips belajar data')];
-    // Every role processes both items; order of roles does not matter for correctness.
-    for (let round = 0; round < 6; round++) {
-      await Promise.all(handlers.map((h) => runner.tick(h)));
-    }
-    for (const id of [a, b]) {
-      const item = await loadContent(t.db, id);
-      expect(item?.status).toBe('awaiting_approval');
-      // Cover, at least two content slides, and the call to action.
-      expect(item?.asset_urls.length).toBeGreaterThanOrEqual(4);
-      expect(
-        item?.asset_urls.every((url) => media.files.get(url)?.contentType === 'image/jpeg'),
-      ).toBe(true);
-      expect(item?.caption).toContain('Rp 7.500.000');
-    }
-
     const approval = async (id: string) =>
       (
         await t.db.query<{ id: string }>(
@@ -217,6 +223,33 @@ describe.skipIf(!hasTestDatabase)('content pipeline foundation (database)', () =
       );
       return applyApprovalDecision(t.db, createTestLogger(), approvalId);
     };
+    const rounds = async (n: number): Promise<void> => {
+      for (let round = 0; round < n; round++) {
+        await Promise.all(handlers.map((h) => runner.tick(h)));
+      }
+    };
+
+    const [a, b] = [await insert('Promo Batch 22'), await insert('Tips belajar data')];
+    // Gate 1: the strategist's brief waits for Fahmi; nothing is designed before approval.
+    await rounds(3);
+    for (const id of [a, b]) {
+      const item = await loadContent(t.db, id);
+      expect(item?.status).toBe('awaiting_brief_approval');
+      expect(item?.asset_urls).toEqual([]);
+      expect(await decide(await approval(id), 'approve')).toBe('approved');
+    }
+    // Every role processes both items; order of roles does not matter for correctness.
+    await rounds(6);
+    for (const id of [a, b]) {
+      const item = await loadContent(t.db, id);
+      expect(item?.status).toBe('awaiting_approval');
+      // Cover, at least two content slides, and the call to action.
+      expect(item?.asset_urls.length).toBeGreaterThanOrEqual(4);
+      expect(
+        item?.asset_urls.every((url) => media.files.get(url)?.contentType === 'image/jpeg'),
+      ).toBe(true);
+      expect(item?.caption).toContain('Rp 7.500.000');
+    }
 
     // A: approved via the UI; a second decision on the same round is ignored.
     const approvalA = await approval(a);
@@ -226,6 +259,11 @@ describe.skipIf(!hasTestDatabase)('content pipeline foundation (database)', () =
     expect(itemA?.status).toBe('approved');
     expect(itemA?.approved_via).toBe('ui');
     expect(itemA?.approved_at).not.toBeNull();
+    expect(itemA?.approved_by).toBe('fahmi');
+    expect(itemA?.human_notes.map((n) => [n.stage, n.decision, n.by])).toEqual([
+      ['brief', 'approve', 'fahmi'],
+      ['final', 'approve', 'fahmi'],
+    ]);
 
     // B: revision goes back to the brief so design and caption are redone.
     expect(await decide(await approval(b), 'revise', 'Ganti warna latar')).toBe(

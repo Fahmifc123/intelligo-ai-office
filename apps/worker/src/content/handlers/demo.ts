@@ -55,14 +55,14 @@ export function demoHandlers(stepDelayMs: number): StageHandler[] {
         cta: cls?.link_daftar ? `Daftar di ${cls.link_daftar}` : 'Daftar sekarang',
       });
       return {
-        to: 'briefed',
+        to: 'awaiting_brief_approval',
         patch: {
           brief,
           class_id: cls?.id ?? null,
           format: 'carousel',
           pillar: item.pillar ?? 'bootcamp',
         },
-        summary: `Brief siap: ${item.title}`,
+        summary: `Brief menunggu persetujuan: ${item.title}`,
       };
     },
   };

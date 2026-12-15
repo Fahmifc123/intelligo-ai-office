@@ -40,19 +40,34 @@ export async function addContentIdea(
   });
 }
 
+/** datetime-local from the form, interpreted as WIB (Asia/Jakarta, UTC+7). */
+const WibDateTime = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Format jadwal tidak valid.')
+  .transform((v) => new Date(`${v}:00+07:00`));
+
 const Decision = z
   .object({
     contentId: z.guid(),
     decision: z.enum(['approve', 'revise', 'reject']),
     note: z.string().trim().max(1000).optional(),
+    scheduledAt: WibDateTime.optional(),
   })
   .refine((d) => d.decision !== 'revise' || (d.note ?? '').length >= 3, {
     message: 'Tulis catatan revisi minimal 3 karakter.',
   });
 
+const GATE_STAGE: Record<string, 'brief' | 'final'> = {
+  awaiting_brief_approval: 'brief',
+  awaiting_approval: 'final',
+};
+
+const approverName = (email: string): string => email.split('@')[0] || 'owner';
+
 /**
- * Records Fahmi's decision on the UI approval channel. The worker applies it: the first
- * decision on any channel (UI, Telegram, email) wins and the other channels are closed.
+ * Records Fahmi's decision on the UI channel of the item's current gate (idea or final). The
+ * worker applies it: the first decision on any channel (UI, Telegram, email) wins and the
+ * other channels are closed. A final approval may carry the posting time.
  */
 export async function decideContent(input: z.input<typeof Decision>): Promise<ActionResult> {
   return runAction(async () => {
@@ -68,22 +83,73 @@ export async function decideContent(input: z.input<typeof Decision>): Promise<Ac
       .eq('org_id', viewer.orgId)
       .maybeSingle();
     if (!item) throw new UserError('Konten tidak ditemukan.');
-    if (item.status !== 'awaiting_approval') throw new UserError('Konten ini sudah diputuskan.');
+    const stage = GATE_STAGE[String(item.status)];
+    if (!stage) throw new UserError('Konten ini sudah diputuskan.');
+    if (parsed.data.scheduledAt && stage !== 'final')
+      throw new UserError('Jadwal tayang diisi saat persetujuan final.');
     const { data, error } = await admin
       .from('approvals')
       .update({
         decision: parsed.data.decision,
         note: parsed.data.note || null,
-        decided_by: viewer.email.split('@')[0] ?? 'owner',
+        decided_by: approverName(viewer.email),
         decided_at: new Date().toISOString(),
+        scheduled_at: parsed.data.scheduledAt?.toISOString() ?? null,
       })
       .eq('content_id', parsed.data.contentId)
       .eq('channel', 'ui')
+      .eq('stage', stage)
       .is('closed_at', null)
       .is('decided_at', null)
       .select('id');
     if (error) throw new UserError('Gagal menyimpan keputusan.');
     if (!data || data.length === 0) throw new UserError('Konten ini sudah diputuskan.');
+    return undefined;
+  });
+}
+
+const Reschedule = z.object({ contentId: z.guid(), scheduledAt: WibDateTime });
+
+/** "Ubah jadwal" for content that is approved but not posted yet. Logged as a human note. */
+export async function rescheduleContent(input: z.input<typeof Reschedule>): Promise<ActionResult> {
+  return runAction(async () => {
+    const viewer = await authorize(['owner']);
+    const parsed = Reschedule.safeParse(input);
+    if (!parsed.success)
+      throw new UserError(parsed.error.issues[0]?.message ?? 'Jadwal tidak valid.');
+    if (parsed.data.scheduledAt.getTime() < Date.now() - 60_000)
+      throw new UserError('Jadwal tayang tidak boleh di masa lalu.');
+    const admin = getAdminSupabase();
+    const { data: item } = await admin
+      .from('content_items')
+      .select('status, human_notes')
+      .eq('id', parsed.data.contentId)
+      .eq('org_id', viewer.orgId)
+      .maybeSingle();
+    if (!item || !['approved', 'scheduled'].includes(String(item.status)))
+      throw new UserError('Jadwal hanya bisa diubah untuk konten yang disetujui dan belum tayang.');
+    const when = parsed.data.scheduledAt.toISOString();
+    const notes = Array.isArray(item.human_notes) ? item.human_notes : [];
+    const { error } = await admin
+      .from('content_items')
+      .update({
+        scheduled_at: when,
+        // A scheduled item is not claimed before its time (see transition_status).
+        ...(item.status === 'scheduled' ? { retry_at: when } : {}),
+        human_notes: [
+          ...notes,
+          {
+            by: approverName(viewer.email),
+            at: new Date().toISOString(),
+            stage: 'final',
+            decision: 'schedule',
+            note: `Jadwal tayang ${when}`,
+          },
+        ],
+      })
+      .eq('id', parsed.data.contentId)
+      .in('status', ['approved', 'scheduled']);
+    if (error) throw new UserError('Gagal mengubah jadwal.');
     return undefined;
   });
 }

@@ -26,7 +26,7 @@ async function addIdea(page: Page, title: string): Promise<void> {
   await page.getByRole('button', { name: 'Simpan ide' }).click();
 }
 
-test('Fase 10: ide berjalan lewat agen sampai Meja Approval, lalu Fahmi approve', async ({
+test('Dua gerbang: ide disetujui Fahmi, produksi berjalan, lalu persetujuan final dengan jadwal', async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -35,15 +35,20 @@ test('Fase 10: ide berjalan lewat agen sampai Meja Approval, lalu Fahmi approve'
   await waitForOffice(page);
   await addIdea(page, title);
 
+  // Gate 1: the strategist's brief waits; nothing is produced before Fahmi approves the idea.
   const card = page.getByTestId('content-card').filter({ hasText: title });
+  await expect(card).toHaveAttribute('data-status', 'awaiting_brief_approval', { timeout: 60_000 });
+  await expect(card.getByTestId('brief')).toContainText('Hook:');
+  await page.waitForTimeout(3_000);
+  expect(await status(title)).toBe('awaiting_brief_approval');
+  await card.getByRole('button', { name: 'Setujui ide', exact: true }).click();
+
+  // Gate 2: production finished, the final content waits for Fahmi.
   await expect(card).toHaveAttribute('data-status', 'awaiting_approval', { timeout: 120_000 });
-  // Cover, content slides, and the call to action, rendered as real JPEGs.
   await expect.poll(() => card.getByRole('img').count()).toBeGreaterThanOrEqual(4);
   await expect(card).toContainText('Rp 7.500.000');
-  // Nothing is approved without Fahmi.
   expect(await status(title)).toBe('awaiting_approval');
 
-  // The events of each stage reached the office in realtime.
   const actors = await db().query<{ actor: string }>(
     `select distinct actor from public.content_events e join public.content_items c on c.id = e.content_id where c.title = $1`,
     [title],
@@ -52,14 +57,25 @@ test('Fase 10: ide berjalan lewat agen sampai Meja Approval, lalu Fahmi approve'
     expect.arrayContaining(['strategist', 'designer', 'copywriter', 'reviewer', 'gatekeeper']),
   );
 
-  await card.getByRole('button', { name: 'Approve' }).click();
-  await expect.poll(() => status(title), { timeout: 30_000 }).not.toBe('awaiting_approval');
-  expect(['approved', 'scheduled', 'posted']).toContain(await status(title));
-  const via = await db().query<{ approved_via: string }>(
-    'select approved_via from public.content_items where title = $1',
+  await card.getByLabel('Jadwal tayang (WIB, opsional)').fill('2030-01-06T19:00');
+  await card.getByRole('button', { name: 'Setujui', exact: true }).click();
+  await expect.poll(() => status(title), { timeout: 30_000 }).toBe('scheduled');
+  const row = await db().query<{
+    approved_via: string;
+    approved_by: string;
+    scheduled_at: Date;
+    human_notes: { stage: string; decision: string }[];
+  }>(
+    'select approved_via, approved_by, scheduled_at, human_notes from public.content_items where title = $1',
     [title],
   );
-  expect(via.rows[0]?.approved_via).toBe('ui');
+  expect(row.rows[0]?.approved_via).toBe('ui');
+  expect(row.rows[0]?.approved_by).toBe('owner');
+  expect(row.rows[0]?.scheduled_at.toISOString()).toBe('2030-01-06T12:00:00.000Z');
+  expect(row.rows[0]?.human_notes.map((n) => `${n.stage}:${n.decision}`)).toEqual([
+    'brief:approve',
+    'final:approve',
+  ]);
 });
 
 test('Pause semua agen menahan ide baru sampai dilanjutkan', async ({ page }) => {

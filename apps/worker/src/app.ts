@@ -3,7 +3,7 @@ import type { WorkerEnv } from '@intelligo/shared/env';
 import type { Job, PgBoss } from 'pg-boss';
 import type { z } from 'zod';
 import { applyApprovalDecision, sweepApprovals } from './content/approval';
-import { announceDecision, remindStaleApprovals } from './content/channels';
+import { announceDecision, openApprovalChannels, remindStaleApprovals } from './content/channels';
 import { createContentHandlers, enabledRoles } from './content/handlers';
 import { maybeRunScout } from './content/scout';
 import { maybeGenerateWeeklyIdeas } from './content/weekly';
@@ -145,7 +145,15 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
 
   // Content pipeline (Fase 10): one loop per role, coordinated only through content_items.
   const content = env.CONTENT_PIPELINE_ENABLED
-    ? new ContentRunner({ db, log, orgId, handlers: createContentHandlers(jobDeps) })
+    ? new ContentRunner({
+        db,
+        log,
+        orgId,
+        handlers: createContentHandlers(jobDeps),
+        onBriefGate: async (item) => {
+          await openApprovalChannels(jobDeps, orgId, item.id, 'brief');
+        },
+      })
     : undefined;
   content?.start();
   let weeklyNextTry = 0;

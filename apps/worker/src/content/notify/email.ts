@@ -1,4 +1,5 @@
-import type { ContentItemRow } from '@intelligo/shared';
+import type { ApprovalStage, ContentItemRow } from '@intelligo/shared';
+import { briefText } from '../brief-text';
 
 const TIMEOUT_MS = 20_000;
 
@@ -37,7 +38,19 @@ export async function sendApprovalEmail(
   config: EmailConfig,
   item: ContentItemRow,
   link: string,
+  stage: ApprovalStage = 'final',
 ): Promise<void> {
+  if (stage === 'brief') {
+    await send(
+      config,
+      `Persetujuan ide: ${item.title}`,
+      `<div style="font-family:sans-serif;color:#14213d"><p><strong>Ide menunggu persetujuan:</strong> ${escapeHtml(item.title)}</p>
+<p style="white-space:pre-wrap">${escapeHtml(briefText(item))}</p>
+<p><a href="${escapeHtml(link)}?d=approve" style="background:#FF5400;color:#fff;padding:10px 18px;border-radius:999px;text-decoration:none">Setujui ide</a> &nbsp; <a href="${escapeHtml(link)}?d=reject">Tolak</a></p>
+<p style="color:#64748b;font-size:12px">Tautan sekali pakai, berlaku 24 jam. Untuk minta revisi dengan catatan, buka Meja Approval di kantor.</p></div>`,
+    );
+    return;
+  }
   const images = item.asset_urls
     .slice(0, 10)
     .map(

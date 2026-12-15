@@ -17,7 +17,7 @@ export function ConfirmForm({
     return (
       <p role="status" className="rounded-xl bg-surface-2 p-3 text-sm font-semibold">
         {state.decision === 'approve'
-          ? 'Disetujui. Konten akan diproses Publisher.'
+          ? 'Disetujui. Tercatat atas nama Anda.'
           : 'Ditolak. Konten tidak akan tayang.'}
       </p>
     );

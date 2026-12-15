@@ -121,9 +121,9 @@ export function strategistHandler(deps: LlmStageDeps): StageHandler {
         ? (item.class_id ?? out.class_id)
         : null;
       return {
-        to: 'briefed',
+        to: 'awaiting_brief_approval',
         patch: { brief: out.brief, pillar: out.pillar, format: out.format, class_id: classId },
-        summary: `Brief siap: ${item.title}`,
+        summary: `Brief menunggu persetujuan: ${item.title}`,
       };
     },
   };

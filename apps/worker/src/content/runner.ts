@@ -56,6 +56,8 @@ export interface RunnerOptions {
   log: Logger;
   orgId: string;
   handlers: readonly StageHandler[];
+  /** Opens the human gate when a stage moves an item into awaiting_brief_approval (gate 1). */
+  onBriefGate?: (item: ContentItemRow) => Promise<void>;
   /** Idle polling interval range; NOTIFY wake-ups make most claims immediate. */
   pollMinMs?: number;
   pollMaxMs?: number;
@@ -189,6 +191,9 @@ export class ContentRunner {
     if (moved?.status === 'revision_requested' && result.then) {
       moved =
         (await transition(db, item.id, 'revision_requested', result.then, handler.role)) ?? moved;
+    }
+    if (moved?.status === 'awaiting_brief_approval') {
+      await this.options.onBriefGate?.(moved);
     }
     if (moved) {
       await logContentEvent(db, {

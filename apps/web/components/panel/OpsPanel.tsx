@@ -42,8 +42,9 @@ export function OpsPanel({
     {
       id: 'content',
       label: 'Konten',
-      badge: Object.values(snapshot.contentItems).filter((c) => c.status === 'awaiting_approval')
-        .length,
+      badge: Object.values(snapshot.contentItems).filter(
+        (c) => c.status === 'awaiting_approval' || c.status === 'awaiting_brief_approval',
+      ).length,
     },
     { id: 'activity', label: 'Aktivitas' },
     ...(chat ? [{ id: 'chat' as const, label: 'Chat' }] : []),

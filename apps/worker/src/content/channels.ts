@@ -1,3 +1,4 @@
+import type { ApprovalStage } from '@intelligo/shared';
 import type { WorkerEnv } from '@intelligo/shared/env';
 import {
   APPROVAL_TTL_MS,
@@ -55,9 +56,10 @@ export async function openApprovalChannels(
   deps: ChannelDeps,
   orgId: string,
   contentId: string,
+  stage: ApprovalStage = 'final',
 ): Promise<string[]> {
   const { db, log, env } = deps;
-  await openUiApproval(db, orgId, contentId);
+  await openUiApproval(db, orgId, contentId, stage);
   const opened = ['ui'];
   const item = await loadContent(db, contentId);
   if (!item) return opened;
@@ -66,12 +68,12 @@ export async function openApprovalChannels(
   if (telegram) {
     const nonce = newNonce();
     const row = await db.query<{ id: string }>(
-      `insert into public.approvals (org_id, content_id, channel, channel_ref) values ($1, $2, 'telegram', $3::jsonb) returning id::text`,
-      [orgId, contentId, JSON.stringify({ nonce })],
+      `insert into public.approvals (org_id, content_id, channel, channel_ref, stage) values ($1, $2, 'telegram', $3::jsonb, $4) returning id::text`,
+      [orgId, contentId, JSON.stringify({ nonce }), stage],
     );
     const approvalId = row.rows[0]?.id ?? '';
     try {
-      const sent = await sendTelegramApproval(telegram, item, approvalId, nonce);
+      const sent = await sendTelegramApproval(telegram, item, approvalId, nonce, stage);
       await db.query(`update public.approvals set channel_ref = $2::jsonb where id = $1`, [
         approvalId,
         JSON.stringify({ nonce, ...sent }),
@@ -90,12 +92,12 @@ export async function openApprovalChannels(
   if (email) {
     const token = newApprovalToken();
     const row = await db.query<{ id: string }>(
-      `insert into public.approvals (org_id, content_id, channel, token_hash, expires_at)
-       values ($1, $2, 'email', $3, now() + ($4::int * interval '1 millisecond')) returning id::text`,
-      [orgId, contentId, hashApprovalToken(token, email.secret), APPROVAL_TTL_MS],
+      `insert into public.approvals (org_id, content_id, channel, token_hash, expires_at, stage)
+       values ($1, $2, 'email', $3, now() + ($4::int * interval '1 millisecond'), $5) returning id::text`,
+      [orgId, contentId, hashApprovalToken(token, email.secret), APPROVAL_TTL_MS, stage],
     );
     try {
-      await sendApprovalEmail(email, item, `${email.site}/approval/${token}`);
+      await sendApprovalEmail(email, item, `${email.site}/approval/${token}`, stage);
       opened.push('email');
     } catch (error) {
       await db.query(`update public.approvals set closed_at = now() where id = $1`, [
@@ -114,8 +116,8 @@ export async function openApprovalChannels(
     agentId: null,
     contentId,
     type: 'notified',
-    message: `Notifikasi approval dikirim: ${opened.join(', ')}`,
-    payload: { channels: opened },
+    message: `Notifikasi persetujuan ${stage === 'brief' ? 'ide' : 'final'} dikirim: ${opened.join(', ')}`,
+    payload: { channels: opened, stage },
   });
   return opened;
 }
@@ -177,7 +179,7 @@ export async function remindStaleApprovals(deps: ChannelDeps): Promise<number> {
   const stale = await db.query<{ content_id: string; title: string }>(
     `select distinct a.content_id::text, c.title
        from public.approvals a join public.content_items c on c.id = a.content_id
-      where c.status = 'awaiting_approval' and a.closed_at is null and a.decided_at is null
+      where c.status in ('awaiting_approval', 'awaiting_brief_approval') and a.closed_at is null and a.decided_at is null
         and a.reminded_at is null and a.created_at < now() - ($1::int * interval '1 millisecond')
       limit 20`,
     [APPROVAL_TTL_MS],

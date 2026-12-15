@@ -65,7 +65,8 @@ async function publishItem(
 ): Promise<StageResult> {
   // Re-read: the decision must still stand at the moment we post.
   const fresh = await loadContent(deps.db, item.id);
-  if (!fresh || fresh.status !== from || !fresh.approved_at) {
+  // Hard rule: no post without a recorded human approval (who and when).
+  if (!fresh || fresh.status !== from || !fresh.approved_at || !fresh.approved_by) {
     throw new PublishError('Konten belum disetujui Fahmi; tidak diposting.');
   }
   if (from === 'approved' && fresh.scheduled_at && fresh.scheduled_at.getTime() > Date.now()) {

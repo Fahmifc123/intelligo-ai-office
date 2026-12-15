@@ -1,5 +1,6 @@
 import { buildCallbackData } from '@intelligo/shared/approval';
-import type { ContentItemRow } from '@intelligo/shared';
+import type { ApprovalStage, ContentItemRow } from '@intelligo/shared';
+import { briefText } from '../brief-text';
 import { z } from 'zod';
 
 const TIMEOUT_MS = 20_000;
@@ -48,8 +49,9 @@ export async function sendTelegramApproval(
   item: ContentItemRow,
   approvalId: string,
   nonce: string,
+  stage: ApprovalStage = 'final',
 ): Promise<{ message_id: number }> {
-  const photos = item.asset_urls.slice(0, 10);
+  const photos = stage === 'final' ? item.asset_urls.slice(0, 10) : [];
   if (photos.length === 1) {
     await client.call('sendPhoto', { chat_id: client.chatId, photo: photos[0] });
   } else if (photos.length > 1) {
@@ -58,14 +60,23 @@ export async function sendTelegramApproval(
       media: photos.map((url) => ({ type: 'photo', media: url })),
     });
   }
-  const text = [
-    `Konten menunggu approval: ${item.title}`,
-    '',
-    item.caption ?? '(tanpa caption)',
-    item.hashtags?.length ? `\n${item.hashtags.join(' ')}` : '',
-    '',
-    'Tidak ada yang tayang sebelum Anda menekan Approve.',
-  ].join('\n');
+  const text =
+    stage === 'brief'
+      ? [
+          `Ide menunggu persetujuan: ${item.title}`,
+          '',
+          briefText(item),
+          '',
+          'Produksi (desain dan caption) baru dimulai setelah Anda menekan Approve.',
+        ].join('\n')
+      : [
+          `Konten menunggu persetujuan final: ${item.title}`,
+          '',
+          item.caption ?? '(tanpa caption)',
+          item.hashtags?.length ? `\n${item.hashtags.join(' ')}` : '',
+          '',
+          'Tidak ada yang tayang sebelum Anda menekan Approve.',
+        ].join('\n');
   const messageId = await client.sendText(text, {
     reply_markup: {
       inline_keyboard: [
