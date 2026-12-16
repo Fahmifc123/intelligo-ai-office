@@ -129,3 +129,8 @@ async function readBody(request: NextRequest): Promise<unknown> {
   }
   return request.json().catch(() => null);
 }
+
+/** Fonnte checks that the webhook URL answers GET as well; nothing is read or changed. */
+export function GET() {
+  return NextResponse.json({ ok: true });
+}

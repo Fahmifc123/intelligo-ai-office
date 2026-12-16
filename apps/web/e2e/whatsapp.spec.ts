@@ -65,6 +65,7 @@ test('WhatsApp: secret salah ditolak, nomor lain diabaikan, SETUJU dari Fahmi be
   const { id, code } = await awaitingItem('Promo via WhatsApp');
   expect(code).toHaveLength(4);
 
+  expect((await fetch(`${E2eEnv.BASE_URL}/api/fonnte/webhook`)).status).toBe(200);
   expect((await webhook({ sender: APPROVER, message: `SETUJU ${code}` }, 'salah')).status).toBe(
     401,
   );
