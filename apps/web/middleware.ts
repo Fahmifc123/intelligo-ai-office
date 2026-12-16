@@ -10,6 +10,7 @@ const PUBLIC_PATHS = [
   '/approval/',
   '/api/telegram',
   '/api/tebar/',
+  '/api/fonnte/',
   '/api/cron/',
 ];
 

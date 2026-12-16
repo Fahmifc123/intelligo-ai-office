@@ -5,7 +5,9 @@ import {
   hashApprovalToken,
   newApprovalToken,
   newNonce,
+  newWaCode,
 } from '@intelligo/shared/approval';
+import { normalizeWaNumber } from '@intelligo/shared/whatsapp';
 import { z } from 'zod';
 import type { Db } from '../lib/db';
 import type { Logger } from '../lib/log';
@@ -13,6 +15,7 @@ import type { ApprovalOutcome } from './approval';
 import { openUiApproval } from './approval';
 import { sendApprovalEmail, sendReminderEmail, type EmailConfig } from './notify/email';
 import { sendTelegramApproval, TelegramClient } from './notify/telegram';
+import { FonnteClient, sendWhatsappApproval } from './notify/whatsapp';
 import { loadContent, logContentEvent } from './store';
 
 export interface ChannelDeps {
@@ -28,6 +31,48 @@ export function telegramClient(env: WorkerEnv): TelegramClient | undefined {
     env.TELEGRAM_ALLOWED_CHAT_ID,
     env.TELEGRAM_API_BASE,
   );
+}
+
+/** WhatsApp via Fonnte, only when the approver number is valid. */
+export function whatsappClient(env: WorkerEnv): FonnteClient | undefined {
+  if (!env.FONNTE_TOKEN || !env.APPROVER_WA) return undefined;
+  const target = normalizeWaNumber(env.APPROVER_WA);
+  if (!target) return undefined;
+  return new FonnteClient(env.FONNTE_TOKEN, target, env.FONNTE_API_BASE);
+}
+
+/** Signed links need the link secret and the public site URL. */
+function linkConfig(env: WorkerEnv): { secret: string; site: string } | undefined {
+  if (!env.APPROVAL_LINK_SECRET || !env.PUBLIC_SITE_URL) return undefined;
+  return { secret: env.APPROVAL_LINK_SECRET, site: env.PUBLIC_SITE_URL.replace(/\/+$/, '') };
+}
+
+export type OwnerNotifier = (text: string) => Promise<void>;
+
+/**
+ * Sends a plain notice (posted, failed, quota, reminders) to every configured owner channel:
+ * WhatsApp and/or Telegram. Failures are logged and never thrown.
+ */
+export function ownerNotifier(env: WorkerEnv, log?: Logger): OwnerNotifier {
+  const telegram = telegramClient(env);
+  const whatsapp = whatsappClient(env);
+  return async (text: string) => {
+    const sends: Array<[string, Promise<unknown>]> = [];
+    if (whatsapp) sends.push(['whatsapp', whatsapp.sendText(text)]);
+    if (telegram) sends.push(['telegram', telegram.sendText(text)]);
+    const results = await Promise.allSettled(sends.map(([, promise]) => promise));
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') {
+        log?.warn(
+          {
+            channel: sends[index]?.[0],
+            err: result.reason instanceof Error ? result.reason.message : String(result.reason),
+          },
+          'notifikasi gagal',
+        );
+      }
+    });
+  };
 }
 
 function emailConfig(env: WorkerEnv): (EmailConfig & { secret: string; site: string }) | undefined {
@@ -49,7 +94,8 @@ function emailConfig(env: WorkerEnv): (EmailConfig & { secret: string; site: str
 }
 
 /**
- * Opens a new approval round: the UI desk always, plus Telegram and email when configured.
+ * Opens a new approval round: the UI desk always, plus WhatsApp, Telegram and email when
+ * configured.
  * A channel that fails to send is closed and logged; the UI desk still works.
  */
 export async function openApprovalChannels(
@@ -84,6 +130,38 @@ export async function openApprovalChannels(
       log.warn(
         { contentId, err: error instanceof Error ? error.message : String(error) },
         'kirim Telegram gagal',
+      );
+    }
+  }
+
+  const whatsapp = whatsappClient(env);
+  const links = linkConfig(env);
+  if (whatsapp && links) {
+    const token = newApprovalToken();
+    const code = newWaCode();
+    const row = await db.query<{ id: string }>(
+      `insert into public.approvals (org_id, content_id, channel, channel_ref, token_hash, expires_at, stage)
+       values ($1, $2, 'whatsapp', $3::jsonb, $4, now() + ($5::int * interval '1 millisecond'), $6)
+       returning id::text`,
+      [
+        orgId,
+        contentId,
+        JSON.stringify({ code }),
+        hashApprovalToken(token, links.secret),
+        APPROVAL_TTL_MS,
+        stage,
+      ],
+    );
+    try {
+      await sendWhatsappApproval(whatsapp, item, `${links.site}/approval/${token}`, code, stage);
+      opened.push('whatsapp');
+    } catch (error) {
+      await db.query(`update public.approvals set closed_at = now() where id = $1`, [
+        row.rows[0]?.id,
+      ]);
+      log.warn(
+        { contentId, err: error instanceof Error ? error.message : String(error) },
+        'kirim WhatsApp gagal',
       );
     }
   }
@@ -137,6 +215,25 @@ export async function announceDecision(
   outcome: ApprovalOutcome,
 ): Promise<void> {
   if (outcome === 'ignored') return;
+  const whatsapp = whatsappClient(deps.env);
+  if (whatsapp) {
+    const decided = await deps.db.query<{ channel: string; title: string }>(
+      `select a.channel, c.title from public.approvals a
+         join public.content_items c on c.id = a.content_id where a.id = $1`,
+      [approvalId],
+    );
+    const row = decided.rows[0];
+    if (row) {
+      await whatsapp
+        .sendText(`${OUTCOME_TEXT[outcome]} lewat ${row.channel}: ${row.title}`)
+        .catch((error: unknown) =>
+          deps.log.warn(
+            { approvalId, err: error instanceof Error ? error.message : String(error) },
+            'update WhatsApp gagal',
+          ),
+        );
+    }
+  }
   const telegram = telegramClient(deps.env);
   if (!telegram) return;
   const rows = await deps.db.query<{
@@ -184,7 +281,7 @@ export async function remindStaleApprovals(deps: ChannelDeps): Promise<number> {
       limit 20`,
     [APPROVAL_TTL_MS],
   );
-  const telegram = telegramClient(env);
+  const notify = ownerNotifier(env, log);
   const email = emailConfig(env);
   for (const row of stale.rows) {
     // Mark first so a failing channel does not cause a reminder storm.
@@ -193,8 +290,7 @@ export async function remindStaleApprovals(deps: ChannelDeps): Promise<number> {
       [row.content_id],
     );
     try {
-      if (telegram)
-        await telegram.sendText(`Pengingat: "${row.title}" menunggu approval lebih dari 24 jam.`);
+      await notify(`Pengingat: "${row.title}" menunggu approval lebih dari 24 jam.`);
       if (email) await sendReminderEmail(email, row.title, `${email.site}/`);
     } catch (error) {
       log.warn(

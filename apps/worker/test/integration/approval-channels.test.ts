@@ -137,6 +137,72 @@ describe.skipIf(!hasTestDatabase)(
       );
     });
 
+    const waDeps = () => ({
+      db: t.db,
+      log: createTestLogger(),
+      env: testEnv(t.url, {
+        FONNTE_TOKEN: 'fonnte-test-token',
+        FONNTE_API_BASE: `${mock.url.replace(/\/webhook$/, '')}/fonnte`,
+        APPROVER_WA: '0812-3456-9950',
+        APPROVAL_LINK_SECRET: secret,
+        PUBLIC_SITE_URL: 'https://office.example.test',
+      }),
+    });
+
+    it('notifies on WhatsApp with a signed link and a reply code, then confirms the decision', async () => {
+      mock.calls.length = 0;
+      const id = await insertAwaiting('Promo WhatsApp');
+      expect(await openApprovalChannels(waDeps(), TEST_ORG_ID, id)).toEqual(['ui', 'whatsapp']);
+      expect(mock.calls.map((c) => c.workflow)).toEqual(['fonnte:send']);
+      const sent = mock.calls[0]?.body as { target: string; message: string; authorized: boolean };
+      expect(sent.target).toBe('6281234569950');
+      expect(sent.authorized).toBe(true);
+      const token = /\/approval\/([\w-]+)/.exec(sent.message)?.[1] ?? '';
+      const code = /SETUJU ([A-Z0-9]{4})/.exec(sent.message)?.[1] ?? '';
+      expect(code).toHaveLength(4);
+      expect(sent.message).toContain('Caption uji');
+      const stored = await t.db.query<{
+        id: string;
+        token_hash: string;
+        channel_ref: { code: string };
+      }>(
+        `select id::text, token_hash, channel_ref from public.approvals where content_id = $1 and channel = 'whatsapp'`,
+        [id],
+      );
+      const row = stored.rows[0];
+      expect(row?.token_hash).toBe(hashApprovalToken(token, secret));
+      expect(row?.channel_ref.code).toBe(code);
+
+      // The web webhook records "SETUJU <code>"; the worker applies it and confirms on WhatsApp.
+      await t.db.query(
+        `update public.content_items set status = 'awaiting_approval' where id = $1`,
+        [id],
+      );
+      await t.db.query(
+        `update public.approvals set decision = 'approve', decided_by = 'whatsapp', decided_at = now() where id = $1`,
+        [row?.id],
+      );
+      const log = createTestLogger();
+      expect(await applyApprovalDecision(t.db, log, row?.id ?? '')).toBe('approved');
+      const item = await t.db.query<{ status: string; approved_via: string }>(
+        'select status::text, approved_via from public.content_items where id = $1',
+        [id],
+      );
+      expect(item.rows[0]).toEqual({ status: 'approved', approved_via: 'whatsapp' });
+      mock.calls.length = 0;
+      await announceDecision(waDeps(), row?.id ?? '', 'approved');
+      const confirm = mock.calls[0]?.body as { message: string };
+      expect(confirm.message).toBe('Disetujui lewat whatsapp: Promo WhatsApp');
+    });
+
+    it('skips WhatsApp when the approver number is invalid', async () => {
+      mock.calls.length = 0;
+      const id = await insertAwaiting('Nomor salah');
+      const env = { ...waDeps().env, APPROVER_WA: '021555' };
+      expect(await openApprovalChannels({ ...waDeps(), env }, TEST_ORG_ID, id)).toEqual(['ui']);
+      expect(mock.calls).toHaveLength(0);
+    });
+
     it('reminds once after 24 hours and never approves on its own', async () => {
       const id = await insertAwaiting('Promo lama');
       await openApprovalChannels(deps(), TEST_ORG_ID, id);

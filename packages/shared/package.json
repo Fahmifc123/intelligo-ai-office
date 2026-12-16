@@ -9,7 +9,8 @@
     "./hmac": "./src/hmac.ts",
     "./approval": "./src/approval.ts",
     "./env": "./src/env.ts",
-    "./tebar": "./src/tebar.ts"
+    "./tebar": "./src/tebar.ts",
+    "./whatsapp": "./src/whatsapp.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

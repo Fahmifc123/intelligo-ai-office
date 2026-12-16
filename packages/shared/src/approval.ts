@@ -22,6 +22,12 @@ export function newNonce(): string {
   return randomBytes(6).toString('base64url');
 }
 
+/** Reply code for a WhatsApp approval round, e.g. "K7QX" (alphabet without look-alikes). */
+export function newWaCode(): string {
+  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  return [...randomBytes(4)].map((byte) => alphabet[byte % alphabet.length]).join('');
+}
+
 /** Constant-time string comparison for secrets and nonces. */
 export function safeEqual(a: string, b: string): boolean {
   const left = Buffer.from(a, 'utf8');

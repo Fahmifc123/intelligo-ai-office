@@ -1,5 +1,5 @@
 import 'server-only';
-import type { ApprovalDecision } from '@intelligo/shared';
+import type { ApprovalChannel, ApprovalDecision } from '@intelligo/shared';
 import { getAdminSupabase } from '@/lib/supabase/admin';
 
 /**
@@ -8,7 +8,7 @@ import { getAdminSupabase } from '@/lib/supabase/admin';
  * first decision on any channel wins).
  */
 export async function recordDecision(
-  match: { id?: string; tokenHash?: string; channel: 'telegram' | 'email' | 'ui' },
+  match: { id?: string; tokenHash?: string; channel: ApprovalChannel },
   decision: ApprovalDecision,
   decidedBy: string,
   note: string | null,

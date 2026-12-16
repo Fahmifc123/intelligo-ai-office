@@ -23,7 +23,7 @@ langganan Claude. Worker tidak membutuhkan `ANTHROPIC_API_KEY` untuk peran ini.
 ## Kuota habis
 
 Bila CLI melapor batas pemakaian tercapai, item dikembalikan tanpa menghabiskan jatah coba ulang,
-pipeline konten dijeda (`Pause` di dashboard), dan pemberitahuan dikirim ke Telegram. Setelah kuota
+pipeline konten dijeda (`Pause` di dashboard), dan pemberitahuan dikirim ke WhatsApp (dan Telegram bila diisi). Setelah kuota
 pulih, lanjutkan dari tombol jeda di Papan Konten.
 
 ## Login kedaluwarsa
@@ -50,7 +50,7 @@ mengikuti jalur coba ulang lalu `needs_human`. Ulangi langkah 2 dan 3, restart w
    feed 1080x1350, square 1080x1080, story 1080x1920.
 4. Bila ide memakai foto pembicara, ilustrasi AI dilewati sama sekali.
 
-Kuota Codex habis diperlakukan sama seperti kuota Claude: pipeline dijeda dan Telegram diberi tahu.
+Kuota Codex habis diperlakukan sama seperti kuota Claude: pipeline dijeda dan WhatsApp diberi tahu.
 
 # Publikasi lewat Tebar
 

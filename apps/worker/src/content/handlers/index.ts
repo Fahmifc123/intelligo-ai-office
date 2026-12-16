@@ -1,7 +1,7 @@
 import { createContentLlm } from '../../llm/factory';
 import { ContentRole } from '@intelligo/shared';
 import type { JobDeps } from '../../jobs/deps';
-import { openApprovalChannels, telegramClient } from '../channels';
+import { openApprovalChannels, ownerNotifier } from '../channels';
 import { createPublishProvider, createTebarClient, publisherHandlers } from './publisher';
 import type { StageHandler } from '../runner';
 import { demoHandlers } from './demo';
@@ -34,7 +34,7 @@ export function createContentHandlers(deps: JobDeps): StageHandler[] {
       env: deps.env,
       provider: createPublishProvider(deps.env),
       tebar: createTebarClient(deps.env),
-      telegram: telegramClient(deps.env),
+      notify: ownerNotifier(deps.env, deps.log),
     }),
   ];
   handlers.push(

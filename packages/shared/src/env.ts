@@ -36,6 +36,12 @@ export const WebServerEnv = z.object({
   TELEGRAM_ALLOWED_CHAT_ID: optionalString,
   TELEGRAM_WEBHOOK_SECRET: optionalString,
   TELEGRAM_API_BASE: z.url().default('https://api.telegram.org'),
+  /** WhatsApp via Fonnte: replies "SETUJU <kode>" arrive at /api/fonnte/webhook?secret=... */
+  FONNTE_TOKEN: optionalString,
+  FONNTE_API_BASE: z.url().default('https://api.fonnte.com'),
+  FONNTE_WEBHOOK_SECRET: optionalString,
+  /** The only WhatsApp number allowed to decide, e.g. 081234569950. */
+  APPROVER_WA: optionalString,
   APPROVAL_LINK_SECRET: optionalString,
   /** Bearer secret for /api/cron/watchdog (Vercel Cron or an external pinger). */
   CRON_SECRET: optionalString,
@@ -121,6 +127,10 @@ export const WorkerEnv = z.object({
   TELEGRAM_BOT_TOKEN: optionalString,
   TELEGRAM_ALLOWED_CHAT_ID: optionalString,
   TELEGRAM_API_BASE: z.url().default('https://api.telegram.org'),
+  /** WhatsApp via Fonnte (needs APPROVAL_LINK_SECRET and PUBLIC_SITE_URL for the link). */
+  FONNTE_TOKEN: optionalString,
+  FONNTE_API_BASE: z.url().default('https://api.fonnte.com'),
+  APPROVER_WA: optionalString,
   RESEND_API_KEY: optionalString,
   RESEND_API_BASE: z.url().default('https://api.resend.com'),
   RESEND_FROM: z.string().default('Intelligo AI Office <onboarding@resend.dev>'),

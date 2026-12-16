@@ -2,6 +2,7 @@ import { safeEqual } from '@intelligo/shared/approval';
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { telegramCall } from '@/lib/approvals/telegram';
+import { sendOwnerWhatsapp } from '@/lib/approvals/whatsapp';
 import { readServerEnv } from '@/lib/server-env';
 import { getAdminSupabase } from '@/lib/supabase/admin';
 
@@ -78,6 +79,7 @@ export async function GET(request: NextRequest) {
 }
 
 async function notify(env: ReturnType<typeof readServerEnv>, text: string): Promise<void> {
+  await sendOwnerWhatsapp(env, text);
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_ALLOWED_CHAT_ID) return;
   await telegramCall(env.TELEGRAM_API_BASE, env.TELEGRAM_BOT_TOKEN, 'sendMessage', {
     chat_id: env.TELEGRAM_ALLOWED_CHAT_ID,

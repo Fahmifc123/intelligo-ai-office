@@ -41,7 +41,7 @@ describe.skipIf(!hasTestDatabase)('publisher (database, mock Graph API)', () => 
         graphBase: `${mock.url.replace(/\/webhook$/, '')}/graph`,
         pollIntervalMs: 1,
       }),
-      telegram: undefined,
+      notify: undefined,
     });
     const [approved, scheduled] = handlers;
     if (!approved || !scheduled) throw new Error('publisher harus punya dua tahap');
@@ -176,7 +176,7 @@ describe.skipIf(!hasTestDatabase)('publisher (database, mock Graph API)', () => 
           apiKey: 'tb_test',
           apiBase: `${mock.url.replace(/\/webhook$/, '')}/tebar/v1`,
         }),
-        telegram: undefined,
+        notify: undefined,
       });
       return {
         handlers,

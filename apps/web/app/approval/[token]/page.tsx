@@ -58,7 +58,7 @@ async function loadApproval(
     .select(
       'decided_at, closed_at, expires_at, stage, content_items(title, status, caption, asset_urls, brief)',
     )
-    .eq('channel', 'email')
+    .in('channel', ['email', 'whatsapp'])
     .eq('token_hash', hashApprovalToken(token, secret))
     .maybeSingle();
   const parsed = Row.safeParse(data);
@@ -74,7 +74,7 @@ async function loadApproval(
 }
 
 /**
- * Email approval link. Opening it only shows the preview; the decision is saved after an
+ * Email or WhatsApp approval link. Opening it only shows the preview; the decision is saved after an
  * explicit POST on this page, never on GET (spec section 7).
  */
 export default async function ApprovalLinkPage({

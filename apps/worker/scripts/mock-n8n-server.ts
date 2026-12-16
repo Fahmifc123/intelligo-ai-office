@@ -139,6 +139,26 @@ export function startMockN8nServer(secret: string, port = 0, log = false): Promi
       });
       return;
     }
+    // Fonnte stand-in (WhatsApp): form-encoded POST /fonnte/send with the raw device token.
+    if (req.method === 'POST' && req.url === '/fonnte/send') {
+      let rawFonnte = '';
+      req.on('data', (chunk: Buffer) => {
+        rawFonnte += chunk.toString('utf8');
+      });
+      req.on('end', () => {
+        calls.push({
+          workflow: 'fonnte:send',
+          body: {
+            ...Object.fromEntries(new URLSearchParams(rawFonnte)),
+            authorized: Boolean(req.headers.authorization),
+          },
+          signatureValid: true,
+          receivedAt: new Date().toISOString(),
+        });
+        send(200, { status: true, id: [`wa${calls.length}`] });
+      });
+      return;
+    }
     // Telegram Bot API and Resend stand-ins for the content approval channels (Fase 10).
     const external = req.url?.match(/^\/(?:telegram\/bot[^/]+\/([A-Za-z]+)|resend\/(emails))$/);
     if (req.method === 'POST' && external) {

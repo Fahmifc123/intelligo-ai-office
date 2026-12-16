@@ -2,7 +2,7 @@ import type { WorkerEnv } from '@intelligo/shared/env';
 import type { ContentItemRow } from '@intelligo/shared';
 import { z } from 'zod';
 import type { Db } from '../../lib/db';
-import type { TelegramClient } from '../notify/telegram';
+import type { OwnerNotifier } from '../channels';
 import { MetaPublisher } from '../publish/meta';
 import { PostizPublisher } from '../publish/postiz';
 import { TebarClient, TebarState, tebarIdempotencyKey } from '../publish/tebar';
@@ -48,7 +48,8 @@ export interface PublisherDeps {
   env: WorkerEnv;
   provider: PublishProvider | undefined;
   tebar?: TebarClient | undefined;
-  telegram: TelegramClient | undefined;
+  /** Owner notices (WhatsApp and/or Telegram); undefined sends nothing. */
+  notify: OwnerNotifier | undefined;
 }
 
 /** Effective dry-run, as for external actions: env DRY_RUN forces it; settings can switch it on. */
@@ -131,11 +132,7 @@ async function publishItem(
     message: state.permalink ?? 'Tayang di Instagram',
     payload: { ...state },
   });
-  if (deps.telegram) {
-    await deps.telegram
-      .sendText(`Tayang: ${fresh.title}${state.permalink ? `\n${state.permalink}` : ''}`)
-      .catch(() => undefined);
-  }
+  await deps.notify?.(`Tayang: ${fresh.title}${state.permalink ? `\n${state.permalink}` : ''}`);
   return {
     to: 'posted',
     patch: { post_ids: { ...postIds, instagram: state } },
@@ -210,9 +207,7 @@ async function scheduleOnTebar(
 
 export function publisherHandlers(deps: PublisherDeps): StageHandler[] {
   const onGiveUp = async (item: ContentItemRow, message: string): Promise<void> => {
-    await deps.telegram
-      ?.sendText(`Gagal posting: ${item.title}\n${message}`)
-      .catch(() => undefined);
+    await deps.notify?.(`Gagal posting: ${item.title}\n${message}`);
   };
   return [
     {

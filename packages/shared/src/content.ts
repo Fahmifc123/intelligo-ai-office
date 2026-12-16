@@ -179,7 +179,7 @@ export const ContentItemRow = z.object({
   platform_targets: z.array(z.string()),
   scheduled_at: NullableTimestamp,
   approved_at: NullableTimestamp,
-  approved_via: z.enum(['telegram', 'email', 'ui']).nullable(),
+  approved_via: z.enum(['telegram', 'email', 'ui', 'whatsapp']).nullable(),
   post_ids: z.record(z.string(), z.unknown()).nullable(),
   tebar_accounts: z.array(z.string()).default([]),
   human_notes: z.array(HumanNote).default([]),
@@ -239,7 +239,7 @@ export const ContentEventRow = z.object({
 });
 export type ContentEventRow = z.infer<typeof ContentEventRow>;
 
-export const ApprovalChannel = z.enum(['telegram', 'email', 'ui']);
+export const ApprovalChannel = z.enum(['telegram', 'email', 'ui', 'whatsapp']);
 export type ApprovalChannel = z.infer<typeof ApprovalChannel>;
 export const ApprovalDecision = z.enum(['approve', 'revise', 'reject']);
 export type ApprovalDecision = z.infer<typeof ApprovalDecision>;

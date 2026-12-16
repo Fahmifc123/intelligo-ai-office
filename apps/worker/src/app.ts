@@ -5,7 +5,7 @@ import type { z } from 'zod';
 import { applyApprovalDecision, sweepApprovals } from './content/approval';
 import {
   announceDecision,
-  telegramClient,
+  ownerNotifier,
   openApprovalChannels,
   remindStaleApprovals,
 } from './content/channels';
@@ -161,14 +161,12 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
           await openApprovalChannels(jobDeps, orgId, item.id, 'brief');
         },
         onQuotaExhausted: async (message) => {
-          const telegram = telegramClient(deps.env);
-          await telegram
-            ?.sendText(
-              `Kuota langganan model habis, pipeline konten dijeda.\n${message.slice(0, 300)}\nLanjutkan dari dashboard setelah kuota pulih.`,
-            )
-            .catch((error: unknown) =>
-              deps.log.warn({ err: String(error) }, 'notifikasi kuota gagal'),
-            );
+          await ownerNotifier(
+            deps.env,
+            deps.log,
+          )(
+            `Kuota langganan model habis, pipeline konten dijeda.\n${message.slice(0, 300)}\nLanjutkan dari dashboard setelah kuota pulih.`,
+          );
         },
       })
     : undefined;
