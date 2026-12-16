@@ -78,6 +78,17 @@ describe('Fonnte webhook handler (Supabase Edge Function)', () => {
     ]);
   });
 
+  it('accepts a mention by the bot LID and a member LID', async () => {
+    const { deps, decided, post } = harness([{ id: 'a1', code: 'K7QX' }]);
+    await post({ sender: GROUP, member: '279712345675386', device: BOT, message: '@111122223333444 setuju' });
+    expect(decided).toEqual([]);
+    deps.config.botIds = ['111122223333444'];
+    await post({ sender: GROUP, member: '279712345675386@lid', device: BOT, message: '@111122223333444 setuju' });
+    expect(decided).toEqual([
+      { id: 'a1', decision: 'approve', by: 'whatsapp:2797****5386', note: null },
+    ]);
+  });
+
   it('needs the code when several are open, and takes a revision note', async () => {
     const { sent, decided, post } = harness([
       { id: 'a1', code: 'K7QX' },

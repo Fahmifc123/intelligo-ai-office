@@ -14,6 +14,7 @@ const config = {
   token: env('FONNTE_TOKEN'),
   groupId: env('WA_GROUP_ID'),
   approvers: parseApprovers(env('APPROVER_WA')),
+  botIds: env('WA_BOT_IDS').split(',').map((id) => id.replace(/\D/g, '')).filter((id) => id.length >= 8),
 };
 const apiBase = (env('FONNTE_API_BASE') || 'https://api.fonnte.com').replace(/\/+$/, '');
 

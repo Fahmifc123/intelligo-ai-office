@@ -16,6 +16,8 @@ export interface FonnteConfig {
   token: string;
   groupId: string;
   approvers: string[];
+  /** Extra ids (WhatsApp LIDs) that count as a mention of the bot. */
+  botIds?: string[];
 }
 
 export interface OpenApproval {
@@ -81,13 +83,23 @@ export function maskPhone(phone: string): string {
   return `${digits.slice(0, 4)}****${digits.slice(-4)}`;
 }
 
-export function stripBotMention(message: string, botNumber: string): string | null {
+/** Ids after "@" in a message; WhatsApp may use the bot's LID instead of its phone number. */
+export function mentionIds(message: string): string[] {
+  return [...message.matchAll(/@\+?(\d{8,20})/g)].map((m) => m[1] ?? '');
+}
+
+export function stripBotMention(
+  message: string,
+  botNumber: string,
+  botIds: readonly string[] = [],
+): string | null {
   const bot = normalizeWaNumber(botNumber);
-  if (!bot) return null;
-  const mentions = [...message.matchAll(/@\+?(\d{8,15})/g)];
-  if (!mentions.some((m) => normalizeWaNumber(m[1] ?? '') === bot)) return null;
+  const hit = mentionIds(message).some(
+    (id) => (bot !== null && normalizeWaNumber(id) === bot) || botIds.includes(id),
+  );
+  if (!hit) return null;
   return message
-    .replace(/@\+?\d{8,15}/g, ' ')
+    .replace(/@\+?\d{8,20}/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -166,19 +178,24 @@ export async function handleFonnte(
   let author: string | null;
   let allowed: boolean;
   if (isWaGroupId(sender)) {
-    const mentioned = device ? stripBotMention(text, device) !== null : false;
+    const botIds = config.botIds ?? [];
+    const mentioned = device ? stripBotMention(text, device, botIds) !== null : false;
     deps.log({
       step: 'group',
       ourGroup: sender === groupId,
       member: member ? maskPhone(member) : null,
       device: device ? maskPhone(device) : null,
       mentioned,
+      // LIDs are not phone numbers; logged so WA_BOT_IDS can be set.
+      lids: mentionIds(text).filter((id) => normalizeWaNumber(id) === null),
     });
     if (!groupId || sender !== groupId || !member || !device) return OK;
-    const stripped = stripBotMention(text, device);
+    const stripped = stripBotMention(text, device, botIds);
     if (stripped === null) return OK;
     text = stripped;
-    author = normalizeWaNumber(member);
+    // Group members may arrive as a LID rather than a phone number; any member may decide.
+    const memberId = member.replace(/@.*$/, '').replace(/\D/g, '');
+    author = normalizeWaNumber(memberId) ?? (memberId.length >= 8 ? memberId : null);
     allowed = author !== null;
   } else {
     deps.log({ step: 'private', sender: maskPhone(sender) });
