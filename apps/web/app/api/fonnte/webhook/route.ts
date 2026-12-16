@@ -33,15 +33,18 @@ const REPLY: Record<'approve' | 'revise' | 'reject', string> = {
 /**
  * Fonnte incoming-message webhook: "SETUJU K7QX" (or REVISI / TOLAK) decides a WhatsApp
  * approval. Fonnte cannot sign requests, so the URL carries FONNTE_WEBHOOK_SECRET
- * (?secret=...). Only numbers in APPROVER_WA may decide. In the WA_GROUP_ID group the bot must
- * be mentioned; in a private chat it need not. Everything else is ignored without a reply (the
- * device may be shared with other apps). Answers 200 after the secret check so Fonnte does not
- * retry.
+ * (?secret=...).
+ * - In the WA_GROUP_ID group, any member who mentions the bot may decide (owner decision,
+ *   SPEC 13, Fase 10); messages without the mention are ignored.
+ * - In a private chat only numbers in APPROVER_WA may decide.
+ * Everything else is ignored without a reply (the device may be shared with other apps).
+ * Answers 200 after the secret check so Fonnte does not retry.
  */
 export async function POST(request: NextRequest) {
   const env = readServerEnv();
   const approvers = parseApprovers(env.APPROVER_WA);
-  if (!env.FONNTE_WEBHOOK_SECRET || !env.FONNTE_TOKEN || approvers.length === 0) {
+  const groupId = env.WA_GROUP_ID?.trim() ?? '';
+  if (!env.FONNTE_WEBHOOK_SECRET || !env.FONNTE_TOKEN || (!groupId && approvers.length === 0)) {
     return NextResponse.json({ error: 'WhatsApp belum dikonfigurasi.' }, { status: 503 });
   }
   const secret = request.nextUrl.searchParams.get('secret') ?? '';
@@ -54,19 +57,22 @@ export async function POST(request: NextRequest) {
   const { sender, member, device } = incoming.data;
   let text = incoming.data.message;
   let author: string | null;
+  let allowed: boolean;
   if (isWaGroupId(sender)) {
-    // Group: only our group, only when the bot is mentioned, author is the member.
-    if (!env.WA_GROUP_ID || sender !== env.WA_GROUP_ID.trim() || !member || !device) return ignore;
+    // Group: only our group, and only when the bot is mentioned; then any member may decide.
+    if (!groupId || sender !== groupId || !member || !device) return ignore;
     const stripped = stripBotMention(text, device);
     if (stripped === null) return ignore;
     text = stripped;
     author = normalizeWaNumber(member);
+    allowed = author !== null;
   } else {
     author = normalizeWaNumber(sender);
+    allowed = author !== null && approvers.includes(author);
   }
   const command = parseWaCommand(text);
-  if (!command) return ignore;
-  if (!author || !approvers.includes(author)) {
+  if (!command || !author) return ignore;
+  if (!allowed) {
     await sendOwnerWhatsapp(env, 'Maaf, nomor ini tidak berhak menyetujui konten.');
     return ignore;
   }

@@ -40,7 +40,7 @@ export const WebServerEnv = z.object({
   FONNTE_TOKEN: optionalString,
   FONNTE_API_BASE: z.url().default('https://api.fonnte.com'),
   FONNTE_WEBHOOK_SECRET: optionalString,
-  /** WhatsApp numbers allowed to decide, comma separated, e.g. 081234569950. */
+  /** Numbers allowed to decide in a private chat, comma separated (group: anyone who mentions the bot). */
   APPROVER_WA: optionalString,
   /** Optional WhatsApp group (120363...@g.us): notices go there instead of a private chat. */
   WA_GROUP_ID: optionalString,

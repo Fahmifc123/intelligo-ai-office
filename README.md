@@ -87,7 +87,7 @@ WhatsApp adalah saluran notifikasi utama; Telegram tetap bisa dipakai sebagai ca
 variabelnya diisi.
 
 1. Isi `FONNTE_TOKEN` (token perangkat Fonnte yang sudah tersambung) di env worker dan Vercel.
-2. Isi `APPROVER_WA` di keduanya: nomor yang boleh menyetujui, dipisah koma bila lebih dari satu.
+2. `APPROVER_WA` (opsional di mode grup): nomor yang boleh menyetujui lewat chat pribadi, dipisah koma.
 3. Mode grup (disarankan): isi `WA_GROUP_ID` (misalnya `120363...@g.us`, lihat di dashboard Fonnte
    menu grup) di keduanya. Nomor Fonnte harus anggota grup. Semua notifikasi masuk ke grup;
    tautan di pesan mengarah ke dashboard (perlu login), bukan tautan keputusan sekali pakai.
@@ -98,7 +98,9 @@ variabelnya diisi.
    `https://<domain>/api/fonnte/webhook?secret=<FONNTE_WEBHOOK_SECRET>`.
    - Di grup: mention nomor bot, lalu `SETUJU K7QX`, `REVISI K7QX <catatan>`, atau `TOLAK K7QX`.
      Kode boleh dihilangkan bila hanya satu konten yang menunggu.
-   - Hanya nomor di `APPROVER_WA` yang dihitung; anggota lain mendapat balasan "tidak berhak".
+   - Anggota grup mana pun yang me-mention bot dihitung sebagai penyetuju (keputusan Owner, lihat
+     SPEC Fase 10). Jaga keanggotaan grup: menambah anggota sama dengan menambah penyetuju.
+   - Di chat pribadi hanya nomor di `APPROVER_WA` yang dihitung.
    - Fonnte hanya punya satu webhook per perangkat: bila perangkat dipakai aplikasi lain yang
      sudah memakai webhook, lewati langkah ini dan setujui lewat dashboard.
 

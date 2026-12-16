@@ -34,15 +34,19 @@ export function telegramClient(env: WorkerEnv): TelegramClient | undefined {
 }
 
 /**
- * WhatsApp via Fonnte. Sends to WA_GROUP_ID when it is set, otherwise to the first approver
- * number. Without a valid approver nobody could decide, so the channel stays off.
+ * WhatsApp via Fonnte. Sends to WA_GROUP_ID when it is set (any member who mentions the bot
+ * may decide there), otherwise privately to the first APPROVER_WA number.
  */
 export function whatsappClient(env: WorkerEnv): FonnteClient | undefined {
-  const approvers = parseApprovers(env.APPROVER_WA);
-  if (!env.FONNTE_TOKEN || approvers.length === 0) return undefined;
+  if (!env.FONNTE_TOKEN) return undefined;
   const group = env.WA_GROUP_ID?.trim();
-  if (group && !isWaGroupId(group)) return undefined;
-  return new FonnteClient(env.FONNTE_TOKEN, group || approvers[0] || '', env.FONNTE_API_BASE);
+  if (group) {
+    return isWaGroupId(group)
+      ? new FonnteClient(env.FONNTE_TOKEN, group, env.FONNTE_API_BASE)
+      : undefined;
+  }
+  const approver = parseApprovers(env.APPROVER_WA)[0];
+  return approver ? new FonnteClient(env.FONNTE_TOKEN, approver, env.FONNTE_API_BASE) : undefined;
 }
 
 /** Signed links need the link secret and the public site URL. */

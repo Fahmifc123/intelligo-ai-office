@@ -585,6 +585,17 @@ Setiap fase diakhiri: semua test lulus, `pnpm typecheck` dan `pnpm lint` bersih,
 - Gaya visual dari Pengaturan (`settings.brand_guide`); kosong berarti panduan bawaan dari logo Intelligo.id (navy #023047, oranye #FF5400).
 - **AC**: tugas "Buat carousel Instagram ..." menghasilkan 2 sampai 10 slide yang tampil di /approvals; menyetujui menyelesaikan tugas tanpa aksi eksternal.
 
+### Fase 10 — Catatan keputusan: persetujuan lewat grup WhatsApp
+
+- Notifikasi pipeline konten dikirim lewat Fonnte ke satu grup WhatsApp (`WA_GROUP_ID`).
+- Keputusan Owner (Fahmi): di grup itu, anggota mana pun yang me-mention nomor Fonnte lalu
+  menulis `SETUJU`, `REVISI <catatan>`, atau `TOLAK` (dengan kode bila lebih dari satu konten
+  menunggu) dihitung sebagai persetujuan, untuk gerbang ide maupun gerbang final. Ini
+  pengecualian dari aturan "hanya Owner yang approve" di bagian 2, dan berlaku hanya untuk grup
+  tersebut. Menambah anggota grup sama dengan menambah penyetuju.
+- Pesan di grup tidak memuat tautan keputusan sekali pakai; tautannya ke dashboard (perlu login).
+- Di chat pribadi hanya nomor di `APPROVER_WA` yang boleh memutuskan.
+
 Total estimasi: 10–13 hari kerja dengan Claude Code.
 
 ## 14. Keamanan dan biaya

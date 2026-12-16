@@ -120,35 +120,35 @@ test('WhatsApp: tautan di pesan membuka pratinjau dan bisa menyetujui', async ({
   expect(via.rows[0]?.approved_via).toBe('whatsapp');
 });
 
-test('Grup WA: perlu mention bot, hanya nomor penyetuju, tanpa kode bila hanya satu antrean', async () => {
+test('Grup WA: perlu mention bot, anggota mana pun boleh, tanpa kode bila hanya satu antrean', async () => {
   test.setTimeout(90_000);
   const { id } = await awaitingItem('Promo grup WhatsApp');
+  const MEMBER = '6289999999999';
   const group = (member: string, message: string) =>
     webhook({ sender: GROUP, member, device: BOT, message });
 
-  // No mention: ordinary group chatter is ignored without a reply.
-  await group(APPROVER, 'setuju');
-  // Another group, or a member who is not an approver.
+  // No mention: ordinary group chatter is ignored.
+  await group(MEMBER, 'setuju');
+  // Mentioning someone else is not mentioning the bot.
+  await group(MEMBER, '@6281299990000 setuju');
+  // Another group is ignored.
   await webhook({
     sender: '120363999999999999@g.us',
-    member: APPROVER,
+    member: MEMBER,
     device: BOT,
     message: `@${BOT} setuju`,
   });
-  await group('6289999999999', `@${BOT} setuju`);
   expect(await status(id)).toBe('awaiting_approval');
-  await expect
-    .poll(async () => (await waMessages()).some((m) => m.message.includes('tidak berhak')))
-    .toBe(true);
 
-  await group(APPROVER, `@${BOT} setuju`);
+  // Any member (not in APPROVER_WA) who mentions the bot decides.
+  await group(MEMBER, `@${BOT} setuju`);
   await expect.poll(() => status(id), { timeout: 30_000 }).not.toBe('awaiting_approval');
   const decided = await db().query<{ approved_via: string; approved_by: string }>(
     'select approved_via, approved_by from public.content_items where id = $1',
     [id],
   );
   expect(decided.rows[0]?.approved_via).toBe('whatsapp');
-  expect(decided.rows[0]?.approved_by).toBe('whatsapp:6281****9950');
+  expect(decided.rows[0]?.approved_by).toBe('whatsapp:6289****9999');
   const replies = (await waMessages()).filter((m) => m.target === GROUP);
   expect(replies.some((m) => m.message.startsWith('Disetujui'))).toBe(true);
 });
