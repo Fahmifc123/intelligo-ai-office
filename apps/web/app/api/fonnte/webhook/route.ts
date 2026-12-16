@@ -52,14 +52,26 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Secret tidak valid.' }, { status: 401 });
   }
   const ignore = NextResponse.json({ ok: true });
-  const incoming = FonnteIncoming.safeParse(await readBody(request));
-  if (!incoming.success) return ignore;
+  const body = await readBody(request);
+  const incoming = FonnteIncoming.safeParse(body);
+  if (!incoming.success) {
+    trace({ step: 'unparsed', keys: bodyKeys(body) });
+    return ignore;
+  }
   const { sender, member, device } = incoming.data;
   let text = incoming.data.message;
   let author: string | null;
   let allowed: boolean;
   if (isWaGroupId(sender)) {
     // Group: only our group, and only when the bot is mentioned; then any member may decide.
+    const mentioned = device ? stripBotMention(text, device) !== null : false;
+    trace({
+      step: 'group',
+      ourGroup: sender === groupId,
+      member: member ? maskPhone(member) : null,
+      device: device ? maskPhone(device) : null,
+      mentioned,
+    });
     if (!groupId || sender !== groupId || !member || !device) return ignore;
     const stripped = stripBotMention(text, device);
     if (stripped === null) return ignore;
@@ -67,6 +79,7 @@ export async function POST(request: NextRequest) {
     author = normalizeWaNumber(member);
     allowed = author !== null;
   } else {
+    trace({ step: 'private', sender: maskPhone(sender) });
     author = normalizeWaNumber(sender);
     allowed = author !== null && approvers.includes(author);
   }
@@ -118,6 +131,15 @@ export async function POST(request: NextRequest) {
       : `Kode ${target.channel_ref.code} sudah diputuskan.`,
   );
   return ignore;
+}
+
+/** One masked line per webhook call so delivery problems can be diagnosed from the logs. */
+function trace(fields: Record<string, unknown>): void {
+  console.info(JSON.stringify({ at: 'fonnte-webhook', ...fields }));
+}
+
+function bodyKeys(body: unknown): string[] {
+  return body && typeof body === 'object' ? Object.keys(body).slice(0, 20) : [];
 }
 
 /** Fonnte posts JSON; form-encoded bodies are accepted too. */
