@@ -7,7 +7,7 @@ import {
   newNonce,
   newWaCode,
 } from '@intelligo/shared/approval';
-import { normalizeWaNumber } from '@intelligo/shared/whatsapp';
+import { isWaGroupId, parseApprovers } from '@intelligo/shared/whatsapp';
 import { z } from 'zod';
 import type { Db } from '../lib/db';
 import type { Logger } from '../lib/log';
@@ -33,12 +33,16 @@ export function telegramClient(env: WorkerEnv): TelegramClient | undefined {
   );
 }
 
-/** WhatsApp via Fonnte, only when the approver number is valid. */
+/**
+ * WhatsApp via Fonnte. Sends to WA_GROUP_ID when it is set, otherwise to the first approver
+ * number. Without a valid approver nobody could decide, so the channel stays off.
+ */
 export function whatsappClient(env: WorkerEnv): FonnteClient | undefined {
-  if (!env.FONNTE_TOKEN || !env.APPROVER_WA) return undefined;
-  const target = normalizeWaNumber(env.APPROVER_WA);
-  if (!target) return undefined;
-  return new FonnteClient(env.FONNTE_TOKEN, target, env.FONNTE_API_BASE);
+  const approvers = parseApprovers(env.APPROVER_WA);
+  if (!env.FONNTE_TOKEN || approvers.length === 0) return undefined;
+  const group = env.WA_GROUP_ID?.trim();
+  if (group && !isWaGroupId(group)) return undefined;
+  return new FonnteClient(env.FONNTE_TOKEN, group || approvers[0] || '', env.FONNTE_API_BASE);
 }
 
 /** Signed links need the link secret and the public site URL. */
@@ -136,8 +140,10 @@ export async function openApprovalChannels(
 
   const whatsapp = whatsappClient(env);
   const links = linkConfig(env);
-  if (whatsapp && links) {
-    const token = newApprovalToken();
+  // A group gets a link to the dashboard (login required): a one-time decision link in a
+  // group would let any member decide. A private chat gets the signed decision link.
+  if (whatsapp && (whatsapp.isGroup ? env.PUBLIC_SITE_URL : links)) {
+    const token = whatsapp.isGroup || !links ? null : newApprovalToken();
     const code = newWaCode();
     const row = await db.query<{ id: string }>(
       `insert into public.approvals (org_id, content_id, channel, channel_ref, token_hash, expires_at, stage)
@@ -147,13 +153,15 @@ export async function openApprovalChannels(
         orgId,
         contentId,
         JSON.stringify({ code }),
-        hashApprovalToken(token, links.secret),
+        token && links ? hashApprovalToken(token, links.secret) : null,
         APPROVAL_TTL_MS,
         stage,
       ],
     );
+    const site = (env.PUBLIC_SITE_URL ?? '').replace(/\/+$/, '');
+    const link = token ? `${site}/approval/${token}` : `${site}/`;
     try {
-      await sendWhatsappApproval(whatsapp, item, `${links.site}/approval/${token}`, code, stage);
+      await sendWhatsappApproval(whatsapp, item, link, code, stage);
       opened.push('whatsapp');
     } catch (error) {
       await db.query(`update public.approvals set closed_at = now() where id = $1`, [

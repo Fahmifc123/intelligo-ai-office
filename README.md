@@ -71,7 +71,7 @@ Jangan menempel token di chat, repo, atau log.
 ### 3. Isi env worker (`/etc/intelligo/worker.env`, izin 600)
 
 Minimal: `DATABASE_URL`, `ORG_ID`, `MODEL_WORK`, `MODEL_FAST`, `CLAUDE_CODE_OAUTH_TOKEN`,
-`TEBAR_API_KEY`, `TEBAR_ACCOUNT_IDS`, `FONNTE_TOKEN`, `APPROVER_WA`, `APPROVAL_LINK_SECRET`,
+`TEBAR_API_KEY`, `TEBAR_ACCOUNT_IDS`, `FONNTE_TOKEN`, `APPROVER_WA`, `WA_GROUP_ID`, `APPROVAL_LINK_SECRET`,
 `PUBLIC_SITE_URL`,
 `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`. Contoh lengkap ada di `.env.example`.
 
@@ -86,17 +86,21 @@ Minimal: `DATABASE_URL`, `ORG_ID`, `MODEL_WORK`, `MODEL_FAST`, `CLAUDE_CODE_OAUT
 WhatsApp adalah saluran notifikasi utama; Telegram tetap bisa dipakai sebagai cadangan bila
 variabelnya diisi.
 
-1. Pakai token perangkat Fonnte yang sudah tersambung. Isi `FONNTE_TOKEN` di env worker dan Vercel,
-   `APPROVER_WA` (nomor Fahmi, misalnya `0812...`) di keduanya.
-2. Tiap persetujuan dikirim ke WA berisi ringkasan, tautan pratinjau bertanda tangan, dan kode
-   balasan 4 huruf.
-3. Opsional, balasan langsung: isi `FONNTE_WEBHOOK_SECRET` (acak, panjang) di Vercel, lalu di
+1. Isi `FONNTE_TOKEN` (token perangkat Fonnte yang sudah tersambung) di env worker dan Vercel.
+2. Isi `APPROVER_WA` di keduanya: nomor yang boleh menyetujui, dipisah koma bila lebih dari satu.
+3. Mode grup (disarankan): isi `WA_GROUP_ID` (misalnya `120363...@g.us`, lihat di dashboard Fonnte
+   menu grup) di keduanya. Nomor Fonnte harus anggota grup. Semua notifikasi masuk ke grup;
+   tautan di pesan mengarah ke dashboard (perlu login), bukan tautan keputusan sekali pakai.
+   Tanpa `WA_GROUP_ID`, pesan dikirim pribadi ke nomor pertama `APPROVER_WA` dengan tautan
+   keputusan bertanda tangan.
+4. Opsional, balasan langsung: isi `FONNTE_WEBHOOK_SECRET` (acak, panjang) di Vercel, lalu di
    dashboard Fonnte isi webhook perangkat dengan
-   `https://<domain>/api/fonnte/webhook?secret=<FONNTE_WEBHOOK_SECRET>`. Setelah itu Fahmi bisa
-   membalas `SETUJU K7QX`, `REVISI K7QX <catatan>`, atau `TOLAK K7QX`. Hanya nomor `APPROVER_WA`
-   yang dilayani; pesan lain diabaikan. Fonnte hanya punya satu webhook per perangkat: bila
-   perangkat dipakai aplikasi lain yang sudah memakai webhook, lewati langkah ini dan gunakan
-   tautan di pesan.
+   `https://<domain>/api/fonnte/webhook?secret=<FONNTE_WEBHOOK_SECRET>`.
+   - Di grup: mention nomor bot, lalu `SETUJU K7QX`, `REVISI K7QX <catatan>`, atau `TOLAK K7QX`.
+     Kode boleh dihilangkan bila hanya satu konten yang menunggu.
+   - Hanya nomor di `APPROVER_WA` yang dihitung; anggota lain mendapat balasan "tidak berhak".
+   - Fonnte hanya punya satu webhook per perangkat: bila perangkat dipakai aplikasi lain yang
+     sudah memakai webhook, lewati langkah ini dan setujui lewat dashboard.
 
 ### 5. Jalankan worker sebagai service (hidup lagi setelah crash atau reboot)
 

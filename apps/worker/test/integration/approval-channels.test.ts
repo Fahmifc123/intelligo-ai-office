@@ -195,6 +195,29 @@ describe.skipIf(!hasTestDatabase)(
       expect(confirm.message).toBe('Disetujui lewat whatsapp: Promo WhatsApp');
     });
 
+    it('sends to the WhatsApp group with a dashboard link instead of a decision link', async () => {
+      mock.calls.length = 0;
+      const id = await insertAwaiting('Promo grup');
+      const env = { ...waDeps().env, WA_GROUP_ID: '120363415200149378@g.us' };
+      expect(await openApprovalChannels({ ...waDeps(), env }, TEST_ORG_ID, id)).toEqual([
+        'ui',
+        'whatsapp',
+      ]);
+      const sent = mock.calls[0]?.body as { target: string; message: string; countryCode: string };
+      expect(sent.target).toBe('120363415200149378@g.us');
+      expect(sent.countryCode).toBe('0');
+      expect(sent.message).toContain(
+        'Pratinjau di dashboard (perlu login): https://office.example.test/',
+      );
+      expect(sent.message).not.toContain('/approval/');
+      expect(sent.message).toContain('@<nomor bot> SETUJU');
+      const stored = await t.db.query<{ token_hash: string | null }>(
+        `select token_hash from public.approvals where content_id = $1 and channel = 'whatsapp'`,
+        [id],
+      );
+      expect(stored.rows[0]?.token_hash).toBeNull();
+    });
+
     it('skips WhatsApp when the approver number is invalid', async () => {
       mock.calls.length = 0;
       const id = await insertAwaiting('Nomor salah');

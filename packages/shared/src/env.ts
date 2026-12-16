@@ -40,8 +40,10 @@ export const WebServerEnv = z.object({
   FONNTE_TOKEN: optionalString,
   FONNTE_API_BASE: z.url().default('https://api.fonnte.com'),
   FONNTE_WEBHOOK_SECRET: optionalString,
-  /** The only WhatsApp number allowed to decide, e.g. 081234569950. */
+  /** WhatsApp numbers allowed to decide, comma separated, e.g. 081234569950. */
   APPROVER_WA: optionalString,
+  /** Optional WhatsApp group (120363...@g.us): notices go there instead of a private chat. */
+  WA_GROUP_ID: optionalString,
   APPROVAL_LINK_SECRET: optionalString,
   /** Bearer secret for /api/cron/watchdog (Vercel Cron or an external pinger). */
   CRON_SECRET: optionalString,
@@ -131,6 +133,7 @@ export const WorkerEnv = z.object({
   FONNTE_TOKEN: optionalString,
   FONNTE_API_BASE: z.url().default('https://api.fonnte.com'),
   APPROVER_WA: optionalString,
+  WA_GROUP_ID: optionalString,
   RESEND_API_KEY: optionalString,
   RESEND_API_BASE: z.url().default('https://api.resend.com'),
   RESEND_FROM: z.string().default('Intelligo AI Office <onboarding@resend.dev>'),

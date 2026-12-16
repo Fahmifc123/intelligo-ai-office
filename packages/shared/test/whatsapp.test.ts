@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { newWaCode } from '../src/approval';
-import { normalizeWaNumber, parseWaCommand, WA_CODE_ALPHABET } from '../src/whatsapp';
+import {
+  isWaGroupId,
+  normalizeWaNumber,
+  parseApprovers,
+  parseWaCommand,
+  stripBotMention,
+  WA_CODE_ALPHABET,
+} from '../src/whatsapp';
 
 describe('normalizeWaNumber', () => {
   it('turns local, +62 and 62 forms into 62...', () => {
@@ -43,6 +50,35 @@ describe('parseWaCommand', () => {
     expect(parseWaCommand('SETUJU K0OX')).toBeNull();
     expect(parseWaCommand('SETUJU K7QXY')).toBeNull();
     expect(parseWaCommand('REVISI K7QX')).toBeNull();
+  });
+});
+
+describe('group helpers', () => {
+  it('recognizes group ids and parses several approvers', () => {
+    expect(isWaGroupId('120363415200149378@g.us')).toBe(true);
+    expect(isWaGroupId('6281234569950')).toBe(false);
+    expect(parseApprovers('0812-3456-9950, +62 813 1111 2222, salah, 081234569950')).toEqual([
+      '6281234569950',
+      '6281311112222',
+    ]);
+    expect(parseApprovers(undefined)).toEqual([]);
+  });
+
+  it('needs the bot to be mentioned in a group', () => {
+    expect(stripBotMention('@6285700001111 SETUJU K7QX', '085700001111')).toBe('SETUJU K7QX');
+    expect(stripBotMention('@628999912345 @6285700001111  setuju', '6285700001111')).toBe('setuju');
+    expect(stripBotMention('SETUJU K7QX', '6285700001111')).toBeNull();
+    expect(stripBotMention('@6281299990000 SETUJU K7QX', '6285700001111')).toBeNull();
+  });
+
+  it('accepts a command without a code', () => {
+    expect(parseWaCommand('setuju')).toEqual({ decision: 'approve', code: null, note: null });
+    expect(parseWaCommand('revisi ganti foto')).toEqual({
+      decision: 'revise',
+      code: null,
+      note: 'ganti foto',
+    });
+    expect(parseWaCommand('setuju dong')).toBeNull();
   });
 });
 

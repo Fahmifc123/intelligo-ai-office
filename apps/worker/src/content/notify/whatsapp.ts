@@ -1,5 +1,5 @@
 import { maskPhone, type ApprovalStage, type ContentItemRow } from '@intelligo/shared';
-import { FonnteSendResponse, waReplyHelp } from '@intelligo/shared/whatsapp';
+import { FonnteSendResponse, isWaGroupId, waReplyHelp } from '@intelligo/shared/whatsapp';
 import { briefText } from '../brief-text';
 
 const TIMEOUT_MS = 20_000;
@@ -8,7 +8,7 @@ const MAX_LENGTH = 3500;
 
 export class WhatsappError extends Error {}
 
-/** Minimal Fonnte client: sends text to the one approver number. */
+/** Minimal Fonnte client: sends text to one approver number or one group. */
 export class FonnteClient {
   constructor(
     private readonly token: string,
@@ -16,16 +16,21 @@ export class FonnteClient {
     private readonly apiBase: string,
   ) {}
 
+  get isGroup(): boolean {
+    return isWaGroupId(this.target);
+  }
+
   /** Masked target for logs (SPEC: never log full phone numbers). */
   get maskedTarget(): string {
-    return maskPhone(this.target);
+    return this.isGroup ? 'grup WhatsApp' : maskPhone(this.target);
   }
 
   async sendText(message: string): Promise<void> {
     const body = new URLSearchParams({
       target: this.target,
       message: message.slice(0, MAX_LENGTH),
-      countryCode: '62',
+      // countryCode rewrites numbers; a group id must be sent as-is.
+      countryCode: this.isGroup ? '0' : '62',
     });
     const response = await fetch(`${this.apiBase.replace(/\/+$/, '')}/send`, {
       method: 'POST',
@@ -66,7 +71,14 @@ export async function sendWhatsappApproval(
           `${item.asset_urls.length} slide.`,
         ];
   // The link and the reply commands must survive truncation, so only the summary is cut.
-  const tail = ['', `Pratinjau dan putuskan: ${link}`, '', waReplyHelp(code, stage)].join('\n');
+  const tail = [
+    '',
+    client.isGroup
+      ? `Pratinjau di dashboard (perlu login): ${link}`
+      : `Pratinjau dan putuskan: ${link}`,
+    '',
+    waReplyHelp(code, stage, client.isGroup),
+  ].join('\n');
   const summary = body.join('\n');
   const room = MAX_LENGTH - tail.length - 4;
   await client.sendText(

@@ -83,7 +83,8 @@ export default defineConfig({
     {
       // E2E_WEB_COMMAND='pnpm start' runs the suite against a production build (CSP, headers).
       command: process.env.E2E_WEB_COMMAND ?? 'pnpm dev',
-      env: { LLM_MODE: 'scripted', ...APPROVAL_ENV },
+      // Only the web knows the group: the worker keeps the private-chat mode (signed links).
+      env: { LLM_MODE: 'scripted', ...APPROVAL_ENV, WA_GROUP_ID: '120363000000000001@g.us' },
       url: `${baseURL}/api/health`,
       reuseExistingServer: true,
       timeout: 120_000,

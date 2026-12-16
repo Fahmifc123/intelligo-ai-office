@@ -23,9 +23,38 @@ export function normalizeWaNumber(input: string): string | null {
   return /^628\d{7,12}$/.test(normalized) ? normalized : null;
 }
 
+/** WhatsApp group id as Fonnte uses it, e.g. 120363415200149378@g.us. */
+export function isWaGroupId(value: string): boolean {
+  return /^\d{10,30}@g\.us$/.test(value.trim());
+}
+
+/** APPROVER_WA may hold several numbers separated by commas; invalid entries are dropped. */
+export function parseApprovers(list: string | undefined): string[] {
+  if (!list) return [];
+  const numbers = list.split(',').map((entry) => normalizeWaNumber(entry));
+  return [...new Set(numbers.filter((n): n is string => n !== null))];
+}
+
+/**
+ * Removes the mention of the bot number ("@6281234569950") from a group message.
+ * Returns null when the bot is not mentioned, so ordinary group chatter is ignored.
+ */
+export function stripBotMention(message: string, botNumber: string): string | null {
+  const bot = normalizeWaNumber(botNumber);
+  if (!bot) return null;
+  const mentions = [...message.matchAll(/@\+?(\d{8,15})/g)];
+  if (!mentions.some((m) => normalizeWaNumber(m[1] ?? '') === bot)) return null;
+  // Other mentions are dropped too, so "@bot @teman setuju" still reads as "setuju".
+  return message
+    .replace(/@\+?\d{8,15}/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export interface WaCommand {
   decision: ApprovalDecision;
-  code: string;
+  /** Null when the reply has no code; allowed only while exactly one approval is open. */
+  code: string | null;
   note: string | null;
 }
 
@@ -41,25 +70,38 @@ const VERBS: Record<string, ApprovalDecision> = {
 };
 
 /**
- * Parses a reply such as "SETUJU K7QX", "revisi k7qx judul kurang jelas" or "TOLAK K7QX".
- * A revision needs a note; anything else returns null and is ignored.
+ * Parses a reply such as "SETUJU K7QX", "revisi k7qx judul kurang jelas", "TOLAK K7QX" or,
+ * without a code, "setuju". A revision needs a note; anything else returns null and is ignored.
  */
 export function parseWaCommand(text: string): WaCommand | null {
-  const match = /^\s*([A-Za-z]+)\s+([A-Za-z0-9]{4})\b\s*([\s\S]*)$/.exec(text);
-  if (!match?.[1] || !match[2]) return null;
-  const decision = VERBS[match[1].toUpperCase()];
+  const words = /^\s*([A-Za-z]+)\b\s*([\s\S]*)$/.exec(text);
+  if (!words?.[1]) return null;
+  const decision = VERBS[words[1].toUpperCase()];
   if (!decision) return null;
-  const code = match[2].toUpperCase();
-  if (![...code].every((char) => WA_CODE_ALPHABET.includes(char))) return null;
-  const note = (match[3] ?? '').trim().slice(0, 1000) || null;
+  let rest = (words[2] ?? '').trim();
+  let code: string | null = null;
+  const first = /^([A-Za-z0-9]{4})(?=\s|$)/.exec(rest)?.[1];
+  if (first && [...first.toUpperCase()].every((char) => WA_CODE_ALPHABET.includes(char))) {
+    code = first.toUpperCase();
+    rest = rest.slice(first.length).trim();
+  } else if (decision !== 'revise' && rest) {
+    // "SETUJU K0OX" or "setuju dong": not a clean command.
+    return null;
+  }
+  const note = rest.slice(0, 1000) || null;
   if (decision === 'revise' && !note) return null;
   return { decision, code, note };
 }
 
 /** Incoming-message webhook body from Fonnte (JSON). Extra fields are ignored. */
 export const FonnteIncoming = z.object({
+  /** Number of the writer, or the group id for group messages. */
   sender: z.union([z.string(), z.number()]).transform(String),
   message: z.string().max(4000).default(''),
+  /** Group messages: number of the member who wrote. */
+  member: z.union([z.string(), z.number()]).transform(String).optional(),
+  /** Number of the Fonnte device (the bot). */
+  device: z.union([z.string(), z.number()]).transform(String).optional(),
 });
 export type FonnteIncoming = z.infer<typeof FonnteIncoming>;
 
@@ -69,14 +111,15 @@ export const FonnteSendResponse = z
   .passthrough();
 
 /** Help text appended to every approval message. */
-export function waReplyHelp(code: string, stage: 'brief' | 'final'): string {
+export function waReplyHelp(code: string, stage: 'brief' | 'final', group = false): string {
+  const prefix = group ? '@<nomor bot> ' : '';
   return [
-    `Balas pesan ini dengan:`,
-    `SETUJU ${code}`,
-    `REVISI ${code} <catatan revisi>`,
-    `TOLAK ${code}`,
+    group ? 'Mention nomor bot lalu balas:' : 'Balas pesan ini dengan:',
+    `${prefix}SETUJU ${code}`,
+    `${prefix}REVISI ${code} <catatan revisi>`,
+    `${prefix}TOLAK ${code}`,
     stage === 'brief'
-      ? 'Produksi baru dimulai setelah Anda setuju.'
-      : 'Tidak ada yang tayang sebelum Anda setuju.',
+      ? 'Produksi baru dimulai setelah disetujui.'
+      : 'Tidak ada yang tayang sebelum disetujui.',
   ].join('\n');
 }
