@@ -48,7 +48,8 @@ export function createContentHandlers(deps: JobDeps): StageHandler[] {
     const textDeps = { ...llmDeps, llm: createContentLlm(deps.env, deps.llm) };
     handlers.push(strategistHandler(textDeps));
     handlers.push(copywriterHandler(textDeps));
-    handlers.push(reviewerHandler({ ...llmDeps, media: deps.contentMedia }, true));
+    // Text-only language check: same subscription CLI as the other content roles.
+    handlers.push(reviewerHandler({ ...textDeps, media: deps.contentMedia }, true));
   }
   const roles = enabledRoles(deps.env.CONTENT_AGENTS);
   return handlers.filter((h) => roles.has(h.role));

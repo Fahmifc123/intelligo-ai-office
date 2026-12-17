@@ -27,6 +27,7 @@ export class Dispatcher {
   private reconnectTimer: NodeJS.Timeout | undefined;
   private stopped = false;
   private sweeping = false;
+  private sweepDone: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly db: Db,
@@ -46,6 +47,8 @@ export class Dispatcher {
     this.stopped = true;
     if (this.sweepTimer) clearInterval(this.sweepTimer);
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    // Let a running sweep finish before the caller closes the database pool.
+    await this.sweepDone;
     const client = this.client;
     this.client = undefined;
     if (client) {
@@ -105,15 +108,20 @@ export class Dispatcher {
   private async runSweep(): Promise<void> {
     if (this.sweeping || this.stopped) return;
     this.sweeping = true;
-    try {
-      await this.handlers.sweep();
-    } catch (error) {
-      this.log.error(
-        { err: error instanceof Error ? error.message : String(error) },
-        'sweep gagal',
-      );
-    } finally {
-      this.sweeping = false;
-    }
+    const run = (async () => {
+      try {
+        await this.handlers.sweep();
+      } catch (error) {
+        if (this.stopped) return;
+        this.log.error(
+          { err: error instanceof Error ? error.message : String(error) },
+          'sweep gagal',
+        );
+      } finally {
+        this.sweeping = false;
+      }
+    })();
+    this.sweepDone = run;
+    await run;
   }
 }
