@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import type { ReactElement, ReactNode } from 'react';
 import satori, { type SatoriOptions } from 'satori';
 import sharp from 'sharp';
-import { BRAND } from './palette';
+import { BRAND, luminance } from './palette';
 import { SLIDE_HEIGHT, SLIDE_WIDTH, type SlideSpec } from './template';
 
 const require = createRequire(import.meta.url);
@@ -207,6 +207,7 @@ function slideElement(
 ): ReactElement {
   if (spec.layout === 'text_first') return textFirstElement(spec, index, total);
   const mascot = mascotDataUri(spec.mascot);
+  const lightPage = luminance(spec.background) > 0.6;
   const big = spec.kind !== 'content';
   const { lead, highlight } = splitHighlight(spec.heading);
   const headingSize = big ? 84 : 72;
@@ -234,7 +235,10 @@ function slideElement(
       height: SLIDE_HEIGHT,
       flexDirection: 'column',
       backgroundColor: spec.background,
-      backgroundImage: `linear-gradient(160deg, ${BRAND.blue} 0%, ${spec.background} 70%)`,
+      // Dark pages keep the feed's blue gradient; light pages stay plain white.
+      ...(lightPage
+        ? {}
+        : { backgroundImage: `linear-gradient(160deg, ${BRAND.blue} 0%, ${spec.background} 70%)` }),
       color: spec.text,
       fontFamily: 'Inter',
       padding: PAD,
@@ -251,10 +255,10 @@ function slideElement(
           el(
             'div',
             {
-              border: `3px solid ${BRAND.white}`,
+              border: `3px solid ${spec.text}`,
               borderRadius: 999,
               padding: '4px 18px',
-              color: BRAND.white,
+              color: spec.text,
             },
             `${index + 1}/${total}`,
           ),
@@ -299,7 +303,7 @@ function slideElement(
               lineHeight: 1.3,
               marginTop: 36,
               fontWeight: 600,
-              backgroundColor: BRAND.white,
+              backgroundColor: lightPage ? BRAND.mist : BRAND.white,
               color: BRAND.navy,
               borderRadius: 28,
               padding: '28px 36px',
@@ -333,11 +337,11 @@ function slideElement(
             {
               alignSelf: 'center',
               marginTop: 18,
-              border: `2px solid ${BRAND.white}`,
+              border: `2px solid ${spec.text}`,
               borderRadius: 999,
               padding: '6px 28px',
               fontSize: 26,
-              color: BRAND.white,
+              color: spec.text,
             },
             'www.intelligo.id',
           ),
