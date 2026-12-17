@@ -271,3 +271,27 @@ export async function deleteContent(input: z.input<typeof DeleteContent>): Promi
     return undefined;
   });
 }
+
+const BulkDelete = z.object({
+  status: z.enum(['awaiting_brief_approval', 'awaiting_approval']),
+});
+
+/** Owner clears a whole approval gate at once; items an agent is working on are kept. */
+export async function deleteContentAtGate(
+  input: z.input<typeof BulkDelete>,
+): Promise<ActionResult<{ deleted: number }>> {
+  return runAction(async () => {
+    const viewer = await authorize(['owner']);
+    const parsed = BulkDelete.safeParse(input);
+    if (!parsed.success) throw new UserError('Gerbang tidak valid.');
+    const { data, error } = await getAdminSupabase()
+      .from('content_items')
+      .delete()
+      .eq('org_id', viewer.orgId)
+      .eq('status', parsed.data.status)
+      .is('locked_by', null)
+      .select('id');
+    if (error) throw new UserError('Gagal menghapus konten.');
+    return { deleted: data?.length ?? 0 };
+  });
+}

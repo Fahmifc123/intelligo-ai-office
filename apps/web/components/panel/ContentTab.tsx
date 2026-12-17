@@ -23,7 +23,7 @@ import {
   rescheduleContent,
   retryContent,
 } from '@/app/actions/content';
-import { DeleteContentButton, RequestIdeas } from './ContentControls';
+import { DeleteContentButton, DeleteGateButton, RequestIdeas } from './ContentControls';
 import { SlideActions } from './SlidePreview';
 import { formatDateTimeWib, formatTimeWib } from '@/lib/format';
 import type { ContentItemRow, OfficeSnapshot } from '@/lib/office/types';
@@ -93,9 +93,19 @@ export function ContentTab({ snapshot, role, onError }: Props) {
       ) : null}
 
       <section aria-label="Persetujuan ide" className="grid gap-2">
-        <h3 className="text-xs font-bold tracking-wide text-muted uppercase">
-          Gerbang 1: persetujuan ide ({ideas.length})
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-bold tracking-wide text-muted uppercase">
+            Gerbang 1: persetujuan ide ({ideas.length})
+          </h3>
+          {isOwner ? (
+            <DeleteGateButton
+              status="awaiting_brief_approval"
+              count={ideas.length}
+              label="ide"
+              onError={onError}
+            />
+          ) : null}
+        </div>
         {ideas.length === 0 ? <p className="text-sm text-muted">Belum ada.</p> : null}
         {ideas.map((item) => (
           <ContentCard

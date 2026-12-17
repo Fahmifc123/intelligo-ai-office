@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { deleteContent, requestContentIdeas } from '@/app/actions/content';
+import { deleteContent, deleteContentAtGate, requestContentIdeas } from '@/app/actions/content';
 
 /** "Cari ide baru": asks the strategist for 3 to 5 fresh ideas, optionally on a topic. */
 export function RequestIdeas({
@@ -126,6 +126,64 @@ export function DeleteContentButton({
         className="rounded-full bg-warn px-3 py-1 font-semibold text-white disabled:opacity-60"
       >
         {busy ? 'Menghapus...' : 'Ya, hapus'}
+      </button>
+      <button
+        type="button"
+        onClick={() => setConfirming(false)}
+        className="rounded-full border border-line px-3 py-1 font-semibold"
+      >
+        Batal
+      </button>
+    </span>
+  );
+}
+
+/** Owner-only "Hapus semua" for one approval gate, with an inline confirmation. */
+export function DeleteGateButton({
+  status,
+  count,
+  label,
+  onError,
+}: {
+  status: 'awaiting_brief_approval' | 'awaiting_approval';
+  count: number;
+  label: string;
+  onError(message: string): void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, start] = useTransition();
+  if (count === 0) return null;
+  if (!confirming) {
+    return (
+      <button
+        type="button"
+        data-testid="delete-gate"
+        onClick={() => setConfirming(true)}
+        className="text-xs font-semibold text-warn hover:underline"
+      >
+        Hapus semua
+      </button>
+    );
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-2 text-xs">
+      <span>
+        Hapus {count} {label} permanen?
+      </span>
+      <button
+        type="button"
+        disabled={busy}
+        data-testid="confirm-delete-gate"
+        onClick={() =>
+          start(async () => {
+            const result = await deleteContentAtGate({ status });
+            if (!result.ok) onError(result.error);
+            setConfirming(false);
+          })
+        }
+        className="rounded-full bg-warn px-3 py-1 font-semibold text-white disabled:opacity-60"
+      >
+        {busy ? 'Menghapus...' : 'Ya, hapus semua'}
       </button>
       <button
         type="button"
