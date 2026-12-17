@@ -164,6 +164,75 @@ export type HumanNote = z.infer<typeof HumanNote>;
 /** Design mode: AI illustrations under template text, or the typography-only editorial layout. */
 export const DesignStyle = z.enum(['illustrated', 'text_first']);
 export type DesignStyle = z.infer<typeof DesignStyle>;
+/** Image engine: Codex CLI on the ChatGPT subscription, or the OpenAI Images API (key). */
+export const ImageBackend = z.enum(['codex', 'openai']);
+export type ImageBackend = z.infer<typeof ImageBackend>;
+export const IMAGE_BACKEND_LABELS: Record<ImageBackend, string> = {
+  codex: 'Codex (langganan ChatGPT)',
+  openai: 'OpenAI API key',
+};
+
+/**
+ * Design options written next to an idea approval, e.g. "SETUJU K7QX text-first api".
+ * Unknown words are ignored; a missing option keeps the item's current value.
+ */
+export function parseDesignOptions(note: string | null | undefined): {
+  designStyle?: DesignStyle;
+  imageBackend?: ImageBackend;
+} {
+  const text = ` ${(note ?? '').toLowerCase()} `;
+  const out: { designStyle?: DesignStyle; imageBackend?: ImageBackend } = {};
+  if (/[\s,](text[-_ ]?first|teks|text)[\s,.]/.test(text)) out.designStyle = 'text_first';
+  else if (/[\s,](normal|ilustrasi|illustrated|karakter)[\s,.]/.test(text))
+    out.designStyle = 'illustrated';
+  if (/[\s,](api[-_ ]?key|apikey|api|openai)[\s,.]/.test(text)) out.imageBackend = 'openai';
+  else if (/[\s,]codex[\s,.]/.test(text)) out.imageBackend = 'codex';
+  return out;
+}
+
+/**
+ * Posting time written next to a final approval, read as WIB (UTC+7): "20/12 19:00",
+ * "20/12/2026 19.00", "2026-12-20 19:00", or "besok 19:00". Returns null when absent or
+ * not in the future relative to now.
+ */
+export function parseWibSchedule(note: string | null | undefined, now = new Date()): Date | null {
+  const text = (note ?? '').toLowerCase();
+  const time = /(?:jam\s*)?(\d{1,2})[:.](\d{2})/.exec(text);
+  if (!time) return null;
+  const hour = Number(time[1]);
+  const minute = Number(time[2]);
+  if (hour > 23 || minute > 59) return null;
+  const wibNow = new Date(now.getTime() + 7 * 3600_000);
+  let year = wibNow.getUTCFullYear();
+  let month = wibNow.getUTCMonth() + 1;
+  let day = wibNow.getUTCDate();
+  const iso = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(text);
+  const dmy = /(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?/.exec(
+    text.replace(iso?.[0] ?? '\u0000', ' '),
+  );
+  if (iso) {
+    [year, month, day] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+  } else if (dmy) {
+    day = Number(dmy[1]);
+    month = Number(dmy[2]);
+    if (dmy[3]) year = Number(dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3]);
+  } else if (/\bbesok\b/.test(text)) {
+    const tomorrow = new Date(Date.UTC(year, month - 1, day + 1));
+    [year, month, day] = [
+      tomorrow.getUTCFullYear(),
+      tomorrow.getUTCMonth() + 1,
+      tomorrow.getUTCDate(),
+    ];
+  } else if (!/\b(hari ini|nanti)\b/.test(text)) {
+    return null;
+  }
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+  const at = new Date(Date.UTC(year, month - 1, day, hour - 7, minute));
+  return at.getTime() > now.getTime() ? at : null;
+}
+
 export const DESIGN_STYLE_LABELS: Record<DesignStyle, string> = {
   illustrated: 'Ilustrasi',
   text_first: 'Text-first (Catatan Mentor)',
@@ -193,6 +262,7 @@ export const ContentItemRow = z.object({
   human_notes: z.array(HumanNote).default([]),
   approved_by: z.string().nullable().default(null),
   design_style: DesignStyle.default('illustrated'),
+  image_backend: ImageBackend.nullable().default(null),
   /** Slug of a real photo in brand/speakers, placed on the cover as-is. */
   speaker_photo: z.string().nullable().default(null),
   review_notes: z.string().nullable(),

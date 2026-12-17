@@ -116,6 +116,12 @@ export function waReplyHelp(code: string, stage: 'brief' | 'final', group = fals
   return [
     group ? 'Mention nomor bot lalu balas:' : 'Balas pesan ini dengan:',
     `${prefix}SETUJU ${code}`,
+    ...(stage === 'brief'
+      ? [
+          `Pilih desain dan mesin gambar (opsional), contoh: ${prefix}SETUJU ${code} text-first codex`,
+          'Desain: normal atau text-first. Gambar: codex atau api.',
+        ]
+      : [`Jadwal tayang (opsional, WIB), contoh: ${prefix}SETUJU ${code} 20/12 19:00`]),
     `${prefix}REVISI ${code} <catatan revisi>`,
     `${prefix}TOLAK ${code}`,
     stage === 'brief'

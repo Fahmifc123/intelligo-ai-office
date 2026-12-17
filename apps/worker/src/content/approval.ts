@@ -4,6 +4,8 @@ import {
   ApprovalStage,
   type ContentStatus,
   type HumanNote,
+  parseDesignOptions,
+  parseWibSchedule,
 } from '@intelligo/shared';
 import { z } from 'zod';
 import type { Db, Queryable } from '../lib/db';
@@ -114,13 +116,30 @@ export async function applyApprovalDecision(
     if (approval.decision === 'approve') {
       const to: ContentStatus = approval.stage === 'brief' ? 'briefed' : 'approved';
       await transition(q, approval.content_id, gate, to, actor, approval.note ?? undefined);
+      if (approval.stage === 'brief') {
+        // Design mode and image engine chosen with the idea approval (any channel).
+        const options = parseDesignOptions(approval.note);
+        await q.query(
+          `update public.content_items
+              set design_style = coalesce($2, design_style),
+                  image_backend = coalesce($3, image_backend)
+            where id = $1`,
+          [approval.content_id, options.designStyle ?? null, options.imageBackend ?? null],
+        );
+      }
       if (approval.stage === 'final') {
         await q.query(
           `update public.content_items
               set approved_via = $2, approved_by = $3,
                   scheduled_at = coalesce($4, scheduled_at)
             where id = $1`,
-          [approval.content_id, approval.channel, actor, approval.scheduled_at],
+          [
+            approval.content_id,
+            approval.channel,
+            actor,
+            // A time typed next to the approval (WhatsApp, Telegram) counts like the UI field.
+            approval.scheduled_at ?? parseWibSchedule(approval.note, approval.decided_at),
+          ],
         );
       }
       outcome = 'approved';

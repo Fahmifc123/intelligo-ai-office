@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { ContentBrief, type ContentItemRow } from '@intelligo/shared';
 import type { WorkerEnv } from '@intelligo/shared/env';
 import type { Db } from '../../lib/db';
-import type { ImageClient } from '../../llm/image';
+import { createImageClient, type ImageClient } from '../../llm/image';
 import type { MediaStore } from '../../media/store';
 import { buildDesign } from '../design/template';
 import { readFileSync } from 'node:fs';
@@ -51,6 +51,13 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
         item.design_style,
       );
       const textFirst = item.design_style === 'text_first';
+      // Image engine chosen at the idea gate; otherwise the worker default (IMAGE_BACKEND).
+      const images =
+        item.image_backend &&
+        item.image_backend !== deps.env.IMAGE_BACKEND &&
+        deps.images.mode === 'live'
+          ? createImageClient({ ...deps.env, IMAGE_BACKEND: item.image_backend })
+          : deps.images;
 
       // A real speaker photo replaces the AI illustration: faces are never generated.
       const speakerPath = item.speaker_photo
@@ -67,7 +74,7 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
         prompt: string,
         seed: number,
       ): Promise<{ bytes: Buffer; contentType: string }> => {
-        const generated = await deps.images.generate({ prompt, seed });
+        const generated = await images.generate({ prompt, seed });
         const subscription = generated.model.startsWith('codex:');
         await deps.db.query(
           `insert into public.llm_usage (org_id, agent_id, purpose, model, input_tokens, output_tokens, cost_usd)
@@ -75,7 +82,7 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
           [
             ctx.orgId,
             generated.model,
-            deps.images.mode === 'scripted' || subscription ? 0 : deps.env.IMAGE_COST_USD,
+            images.mode === 'scripted' || subscription ? 0 : deps.env.IMAGE_COST_USD,
           ],
         );
         return generated;

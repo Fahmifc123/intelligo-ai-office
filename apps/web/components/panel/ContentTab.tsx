@@ -9,6 +9,8 @@ import {
   ContentPillar,
   DESIGN_STYLE_LABELS,
   DesignStyle,
+  IMAGE_BACKEND_LABELS,
+  ImageBackend,
   type ContentEventType,
   type ContentFormat,
   type MemberRole,
@@ -394,6 +396,8 @@ function ContentCard({
   const [note, setNote] = useState('');
   const [revising, setRevising] = useState(false);
   const [schedule, setSchedule] = useState(toWibInput(item.scheduled_at));
+  const [styleChoice, setStyleChoice] = useState<DesignStyle>(item.design_style);
+  const [backendChoice, setBackendChoice] = useState<ImageBackend | ''>(item.image_backend ?? '');
   const gate = item.status === 'awaiting_brief_approval' || item.status === 'awaiting_approval';
   const brief = ContentBrief.safeParse(item.brief);
   const [pending, startTransition] = useTransition();
@@ -488,6 +492,41 @@ function ContentCard({
               />
             </label>
           ) : null}
+          {item.status === 'awaiting_brief_approval' ? (
+            <div className="grid grid-cols-2 gap-2">
+              <label className="grid gap-1 text-xs font-semibold">
+                Mode desain
+                <select
+                  value={styleChoice}
+                  onChange={(e) => setStyleChoice(DesignStyle.parse(e.target.value))}
+                  className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm font-normal"
+                >
+                  {DesignStyle.options.map((d) => (
+                    <option key={d} value={d}>
+                      {DESIGN_STYLE_LABELS[d]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid gap-1 text-xs font-semibold">
+                Mesin gambar
+                <select
+                  value={backendChoice}
+                  onChange={(e) =>
+                    setBackendChoice(e.target.value ? ImageBackend.parse(e.target.value) : '')
+                  }
+                  className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm font-normal"
+                >
+                  <option value="">Bawaan worker</option>
+                  {ImageBackend.options.map((b) => (
+                    <option key={b} value={b}>
+                      {IMAGE_BACKEND_LABELS[b]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          ) : null}
           {revising ? (
             <label className="grid gap-1 text-xs font-semibold">
               Catatan revisi
@@ -508,6 +547,17 @@ function ContentCard({
                   decideContent({
                     contentId: item.id,
                     decision: 'approve',
+                    // Same option words as the WhatsApp reply; the worker reads them.
+                    ...(item.status === 'awaiting_brief_approval'
+                      ? {
+                          note: [
+                            styleChoice === 'text_first' ? 'text-first' : 'normal',
+                            backendChoice === 'openai' ? 'api' : backendChoice,
+                          ]
+                            .filter(Boolean)
+                            .join(' '),
+                        }
+                      : {}),
                     ...(item.status === 'awaiting_approval' && schedule
                       ? { scheduledAt: schedule }
                       : {}),
