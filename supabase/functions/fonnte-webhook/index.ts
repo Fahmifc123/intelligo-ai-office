@@ -14,7 +14,10 @@ const config = {
   token: env('FONNTE_TOKEN'),
   groupId: env('WA_GROUP_ID'),
   approvers: parseApprovers(env('APPROVER_WA')),
-  botIds: env('WA_BOT_IDS').split(',').map((id) => id.replace(/\D/g, '')).filter((id) => id.length >= 8),
+  botIds: env('WA_BOT_IDS')
+    .split(',')
+    .map((id) => id.replace(/\D/g, ''))
+    .filter((id) => id.length >= 8),
 };
 const apiBase = (env('FONNTE_API_BASE') || 'https://api.fonnte.com').replace(/\/+$/, '');
 
@@ -60,6 +63,18 @@ Deno.serve(async (req: Request) => {
         .gt('expires_at', now)
         .select('id');
       return !error && (data?.length ?? 0) > 0;
+    },
+    async requestIdeas(topic: string | null, requestedBy: string) {
+      // Single-org deployment: the request goes to every settings row (one org).
+      const { error } = await admin
+        .from('settings')
+        .update({
+          ideas_requested_at: new Date().toISOString(),
+          ideas_request_topic: topic,
+          ideas_requested_by: requestedBy,
+        })
+        .not('org_id', 'is', null);
+      return !error;
     },
     async send(target: string, message: string) {
       if (!target) return;

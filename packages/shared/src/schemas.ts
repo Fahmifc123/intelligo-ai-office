@@ -358,6 +358,9 @@ export const SettingsRow = z.object({
   brand_guide: z.string().default(''),
   /** "Pause semua agen" for the content pipeline (Fase 10). */
   content_paused: z.boolean().default(false),
+  /** Pending "Cari ide baru" request (dashboard or WhatsApp IDE); cleared by the worker. */
+  ideas_requested_at: NullableTimestamp.default(null),
+  ideas_request_topic: z.string().nullable().default(null),
   created_at: Timestamp,
   updated_at: Timestamp,
 });

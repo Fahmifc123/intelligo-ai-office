@@ -19,7 +19,11 @@ export interface TebarDeps {
   now(): number;
   findItem(postId: string): Promise<TebarItem | null>;
   /** 'ok', 'duplicate' (unique violation) or 'error'. */
-  insertEvent(id: string, type: string, contentId: string | null): Promise<'ok' | 'duplicate' | 'error'>;
+  insertEvent(
+    id: string,
+    type: string,
+    contentId: string | null,
+  ): Promise<'ok' | 'duplicate' | 'error'>;
   updateItem(id: string, patch: Record<string, unknown>): Promise<void>;
   transition(id: string, to: 'posted' | 'failed', note: string): Promise<void>;
   log(fields: Record<string, unknown>): void;
@@ -97,7 +101,8 @@ export async function handleTebar(
   }
   const id = isRecord(parsed) ? str(parsed.id, 100) : undefined;
   const type = isRecord(parsed) ? str(parsed.type, 60) : undefined;
-  if (!isRecord(parsed) || !id || !type) return { status: 400, body: { error: 'Event tidak valid.' } };
+  if (!isRecord(parsed) || !id || !type)
+    return { status: 400, body: { error: 'Event tidak valid.' } };
   deps.log({ step: 'event', type });
   if (type !== 'post.published' && type !== 'post.failed') {
     return { status: 200, body: { ok: true, ignored: true } };
@@ -118,7 +123,10 @@ export async function handleTebar(
   const postIds = item.post_ids ?? {};
   const previous = isRecord(postIds.tebar) ? postIds.tebar : {};
   const published = type === 'post.published';
-  const failure = `Tebar gagal (${platform ?? '-'}): ${errorText ?? 'tanpa keterangan'}`.slice(0, 1000);
+  const failure = `Tebar gagal (${platform ?? '-'}): ${errorText ?? 'tanpa keterangan'}`.slice(
+    0,
+    1000,
+  );
   await deps.updateItem(item.id, {
     post_ids: {
       ...postIds,

@@ -213,3 +213,61 @@ export async function setContentPaused(paused: boolean): Promise<ActionResult> {
     return undefined;
   });
 }
+
+const IdeaRequest = z.object({
+  topic: z.string().trim().max(300, 'Topik maksimal 300 karakter.').optional(),
+});
+
+/**
+ * "Cari ide baru": records a request in settings; the worker's strategist writes 3 to 5 ideas
+ * on its next sweep and each waits at the idea gate. The web app never runs the model itself.
+ */
+export async function requestContentIdeas(
+  input: z.input<typeof IdeaRequest>,
+): Promise<ActionResult> {
+  return runAction(async () => {
+    const viewer = await authorize(['owner', 'staff']);
+    const parsed = IdeaRequest.safeParse(input);
+    if (!parsed.success)
+      throw new UserError(parsed.error.issues[0]?.message ?? 'Topik tidak valid.');
+    const { error } = await getAdminSupabase()
+      .from('settings')
+      .update({
+        ideas_requested_at: new Date().toISOString(),
+        ideas_request_topic: parsed.data.topic || null,
+        ideas_requested_by: approverName(viewer.email),
+      })
+      .eq('org_id', viewer.orgId);
+    if (error) throw new UserError('Gagal mengirim permintaan ide.');
+    return undefined;
+  });
+}
+
+const DeleteContent = z.object({ contentId: z.guid() });
+
+/** Owner removes an item for good (with its approvals and events); not while an agent works on it. */
+export async function deleteContent(input: z.input<typeof DeleteContent>): Promise<ActionResult> {
+  return runAction(async () => {
+    const viewer = await authorize(['owner']);
+    const parsed = DeleteContent.safeParse(input);
+    if (!parsed.success) throw new UserError('Konten tidak valid.');
+    const admin = getAdminSupabase();
+    const { data: item } = await admin
+      .from('content_items')
+      .select('locked_by')
+      .eq('id', parsed.data.contentId)
+      .eq('org_id', viewer.orgId)
+      .maybeSingle();
+    if (!item) throw new UserError('Konten tidak ditemukan.');
+    if (item.locked_by)
+      throw new UserError('Konten sedang dikerjakan agen. Tunggu sampai tahapnya selesai.');
+    const { error } = await admin
+      .from('content_items')
+      .delete()
+      .eq('id', parsed.data.contentId)
+      .eq('org_id', viewer.orgId)
+      .is('locked_by', null);
+    if (error) throw new UserError('Gagal menghapus konten.');
+    return undefined;
+  });
+}

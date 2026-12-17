@@ -23,6 +23,7 @@ import {
   rescheduleContent,
   retryContent,
 } from '@/app/actions/content';
+import { DeleteContentButton, RequestIdeas } from './ContentControls';
 import { SlideActions } from './SlidePreview';
 import { formatDateTimeWib, formatTimeWib } from '@/lib/format';
 import type { ContentItemRow, OfficeSnapshot } from '@/lib/office/types';
@@ -81,7 +82,15 @@ export function ContentTab({ snapshot, role, onError }: Props) {
           Semua agen konten sedang di-pause. Tidak ada pekerjaan baru yang diambil.
         </p>
       ) : null}
-      {canAdd ? <NewIdeaForm snapshot={snapshot} onError={onError} /> : null}
+      {canAdd ? (
+        <div className="grid gap-2">
+          <RequestIdeas
+            pending={Boolean(snapshot.settings?.ideas_requested_at)}
+            onError={onError}
+          />
+          <NewIdeaForm snapshot={snapshot} onError={onError} />
+        </div>
+      ) : null}
 
       <section aria-label="Persetujuan ide" className="grid gap-2">
         <h3 className="text-xs font-bold tracking-wide text-muted uppercase">
@@ -176,6 +185,15 @@ export function ContentTab({ snapshot, role, onError }: Props) {
                         </span>
                       </summary>
                       <ContentTimeline snapshot={snapshot} contentId={item.id} />
+                      {isOwner ? (
+                        <div className="mt-2">
+                          <DeleteContentButton
+                            contentId={item.id}
+                            title={item.title}
+                            onError={onError}
+                          />
+                        </div>
+                      ) : null}
                     </details>
                   </li>
                 ))}
@@ -644,6 +662,9 @@ function ContentCard({
         <summary className="cursor-pointer text-muted">Proses dan siapa yang mengerjakan</summary>
         <ContentTimeline snapshot={snapshot} contentId={item.id} />
       </details>
+      {canDecide ? (
+        <DeleteContentButton contentId={item.id} title={item.title} onError={onError} />
+      ) : null}
       {!canDecide && gate ? (
         <p className="text-xs text-muted">Hanya Owner yang bisa memutuskan.</p>
       ) : null}

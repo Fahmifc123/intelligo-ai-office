@@ -12,7 +12,7 @@ import {
 } from './content/channels';
 import { createContentHandlers, enabledRoles } from './content/handlers';
 import { maybeRunScout } from './content/scout';
-import { maybeGenerateWeeklyIdeas } from './content/weekly';
+import { maybeGenerateWeeklyIdeas, maybeRunIdeaRequest } from './content/weekly';
 import { ContentRunner } from './content/runner';
 import { Dispatcher, type DispatchNotification } from './dispatcher';
 import type { JobDeps } from './jobs/deps';
@@ -225,6 +225,10 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
       ) {
         weeklyNextTry = Date.now() + 10 * 60_000;
         await maybeGenerateWeeklyIdeas(contentJobDeps, orgId);
+      }
+      // "Cari ide baru" from the dashboard or WhatsApp: checked on every sweep.
+      if (content && enabledRoles(env.CONTENT_AGENTS).has('strategist')) {
+        await maybeRunIdeaRequest(contentJobDeps, orgId);
       }
       // Trend Scout: once a day (checked at most every 30 minutes).
       if (

@@ -15,12 +15,17 @@ const SECRET = 'rahasia-webhook-uji';
 function harness(open: OpenApproval[], approvers: string[] = ['6281234569950']) {
   const sent: { target: string; message: string }[] = [];
   const decided: { id: string; decision: Decision; by: string; note: string | null }[] = [];
+  const ideas: { topic: string | null; by: string }[] = [];
   const deps: FonnteDeps = {
     config: { webhookSecret: SECRET, token: 'tok', groupId: GROUP, approvers },
     findOpen: () => Promise.resolve(open.filter((o) => !decided.some((d) => d.id === o.id))),
     record: (id, decision, by, note) => {
       if (decided.some((d) => d.id === id)) return Promise.resolve(false);
       decided.push({ id, decision, by, note });
+      return Promise.resolve(true);
+    },
+    requestIdeas: (topic, by) => {
+      ideas.push({ topic, by });
       return Promise.resolve(true);
     },
     send: (target, message) => {
@@ -30,7 +35,7 @@ function harness(open: OpenApproval[], approvers: string[] = ['6281234569950']) 
     log: () => undefined,
   };
   const post = (body: unknown, secret = SECRET) => handleFonnte('POST', secret, body, deps);
-  return { deps, sent, decided, post };
+  return { deps, sent, decided, ideas, post };
 }
 
 describe('Fonnte webhook handler (Supabase Edge Function)', () => {
@@ -40,6 +45,26 @@ describe('Fonnte webhook handler (Supabase Edge Function)', () => {
     expect((await post({ sender: GROUP }, 'salah')).status).toBe(401);
     const empty = { ...deps, config: { ...deps.config, webhookSecret: '' } };
     expect((await handleFonnte('POST', SECRET, {}, empty)).status).toBe(503);
+  });
+
+  it('IDE asks the strategist for new ideas, with an optional topic', async () => {
+    const { sent, ideas, decided, post } = harness([{ id: 'a1', code: 'K7QX' }]);
+    await post({ sender: GROUP, member: '6289999999999', device: BOT, message: `@${BOT} ide` });
+    await post({
+      sender: GROUP,
+      member: '6289999999999',
+      device: BOT,
+      message: `@${BOT} cari ide karier data untuk fresh graduate`,
+    });
+    expect(ideas.map((i) => i.topic)).toEqual([null, 'karier data untuk fresh graduate']);
+    expect(ideas[0]?.by).toBe('whatsapp:6289****9999');
+    expect(decided).toEqual([]);
+    expect(sent.at(-1)?.message).toContain('karier data untuk fresh graduate');
+    // Without a mention nothing happens; a private non-approver is refused.
+    await post({ sender: GROUP, member: '6289999999999', device: BOT, message: 'ide' });
+    await post({ sender: '6281111111111', device: BOT, message: 'ide' });
+    expect(ideas).toHaveLength(2);
+    expect(edge.parseIdeaCommand('identitas')).toBeNull();
   });
 
   it('ignores group chatter without a mention and other groups', async () => {
@@ -80,10 +105,20 @@ describe('Fonnte webhook handler (Supabase Edge Function)', () => {
 
   it('accepts a mention by the bot LID and a member LID', async () => {
     const { deps, decided, post } = harness([{ id: 'a1', code: 'K7QX' }]);
-    await post({ sender: GROUP, member: '279712345675386', device: BOT, message: '@111122223333444 setuju' });
+    await post({
+      sender: GROUP,
+      member: '279712345675386',
+      device: BOT,
+      message: '@111122223333444 setuju',
+    });
     expect(decided).toEqual([]);
     deps.config.botIds = ['111122223333444'];
-    await post({ sender: GROUP, member: '279712345675386@lid', device: BOT, message: '@111122223333444 setuju' });
+    await post({
+      sender: GROUP,
+      member: '279712345675386@lid',
+      device: BOT,
+      message: '@111122223333444 setuju',
+    });
     expect(decided).toEqual([
       { id: 'a1', decision: 'approve', by: 'whatsapp:2797****5386', note: null },
     ]);

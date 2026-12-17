@@ -15,7 +15,7 @@ import { testEnv } from '../helpers/worker';
 import { gatekeeperHandler } from '../../src/content/handlers/gatekeeper';
 import { claimNext, loadContent, transition } from '../../src/content/store';
 import { MemoryMediaStore } from '../../src/media/store';
-import { maybeGenerateWeeklyIdeas } from '../../src/content/weekly';
+import { maybeGenerateWeeklyIdeas, maybeRunIdeaRequest } from '../../src/content/weekly';
 import { createTestLogger } from '../../src/lib/log';
 import { createTestDatabase, TEST_ORG_ID, type TestDatabase } from '../helpers/db';
 import { hasTestDatabase } from '../helpers/env';
@@ -502,5 +502,23 @@ describe.skipIf(!hasTestDatabase)('content pipeline foundation (database)', () =
     expect(
       await maybeGenerateWeeklyIdeas(deps, TEST_ORG_ID, new Date('2026-12-13T23:00:00Z')),
     ).toBe(0);
+
+    // "Cari ide baru": runs once per request, ideas start tomorrow, topic stays data.
+    expect(await maybeRunIdeaRequest(deps, TEST_ORG_ID, tuesday)).toBe(0);
+    await t.db.query(
+      `update public.settings set ideas_requested_at = now(), ideas_request_topic = 'karier data',
+              ideas_requested_by = 'whatsapp:6289****9999'`,
+    );
+    expect(await maybeRunIdeaRequest(deps, TEST_ORG_ID, tuesday)).toBe(4);
+    expect(await maybeRunIdeaRequest(deps, TEST_ORG_ID, tuesday)).toBe(0);
+    expect(calls.at(-1)).toContain('<external_data>karier data</external_data>');
+    const requested = await t.db.query<{ status: string; scheduled_at: Date; by: string }>(
+      `select status::text, scheduled_at, idea ->> 'requested_by' as by from public.content_items
+        where idea ->> 'source' = 'request' order by scheduled_at`,
+    );
+    expect(requested.rows).toHaveLength(4);
+    expect(requested.rows[0]?.status).toBe('idea');
+    expect(requested.rows[0]?.by).toBe('whatsapp:6289****9999');
+    expect(requested.rows[0]?.scheduled_at.getTime()).toBeGreaterThan(tuesday.getTime());
   });
 });

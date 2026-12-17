@@ -31,6 +31,8 @@ export interface FonnteDeps {
   findOpen(): Promise<OpenApproval[]>;
   /** Records a decision on one open row; false when it was already decided or closed. */
   record(id: string, decision: Decision, decidedBy: string, note: string | null): Promise<boolean>;
+  /** Asks the worker's strategist for fresh ideas (settings.ideas_requested_at). */
+  requestIdeas(topic: string | null, requestedBy: string): Promise<boolean>;
   send(target: string, message: string): Promise<void>;
   log(fields: Record<string, unknown>): void;
 }
@@ -102,6 +104,14 @@ export function stripBotMention(
     .replace(/@\+?\d{8,20}/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/** "IDE", "CARI IDE", or "IDE <topik>": asks for new content ideas. */
+export function parseIdeaCommand(text: string): { topic: string | null } | null {
+  const match = /^\s*(?:cari\s+)?ide(?:\s+baru)?\b\s*([\s\S]*)$/i.exec(text);
+  if (!match) return null;
+  const topic = (match[1] ?? '').trim().slice(0, 300);
+  return { topic: topic || null };
 }
 
 export function parseWaCommand(
@@ -201,6 +211,22 @@ export async function handleFonnte(
     deps.log({ step: 'private', sender: maskPhone(sender) });
     author = normalizeWaNumber(sender);
     allowed = author !== null && config.approvers.includes(author);
+  }
+  const idea = parseIdeaCommand(text);
+  if (idea && author) {
+    if (!allowed) {
+      await deps.send(replyTo, 'Maaf, nomor ini tidak berhak meminta ide konten.');
+      return OK;
+    }
+    const ok = await deps.requestIdeas(idea.topic, `whatsapp:${maskPhone(author)}`);
+    deps.log({ step: 'ideas-requested', ok });
+    await deps.send(
+      replyTo,
+      ok
+        ? `Siap. Strategist mencari 3 sampai 5 ide baru${idea.topic ? ` tentang "${idea.topic}"` : ''}. Tiap ide dikirim ke sini untuk disetujui.`
+        : 'Gagal mencatat permintaan ide. Coba lagi sebentar lagi.',
+    );
+    return OK;
   }
   const command = parseWaCommand(text);
   if (!command || !author) return OK;
