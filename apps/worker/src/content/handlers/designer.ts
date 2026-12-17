@@ -48,7 +48,9 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
         cls ??
           (item.pillar === 'bootcamp' ? (await activeClasses(deps.db, ctx.orgId))[0] : undefined),
         item.format,
+        item.design_style,
       );
+      const textFirst = item.design_style === 'text_first';
 
       // A real speaker photo replaces the AI illustration: faces are never generated.
       const speakerPath = item.speaker_photo
@@ -57,7 +59,8 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
       if (item.speaker_photo && !speakerPath) {
         throw new Error(`Foto pembicara "${item.speaker_photo}" tidak ada di brand/speakers.`);
       }
-      const speakerPhoto = speakerPath ? readFileSync(speakerPath) : undefined;
+      // Text-first pages have no photo box, so a speaker photo is not placed there.
+      const speakerPhoto = speakerPath && !textFirst ? readFileSync(speakerPath) : undefined;
       const guide = await loadRolePrompt('designer', deps.promptsDir);
       const revision = item.review_notes ? `\nCatatan revisi: ${item.review_notes}` : '';
       const draw = async (
@@ -80,7 +83,7 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
 
       // index -> illustration; the cover is required, content slides are best effort.
       const illustrations = new Map<number, { bytes: Buffer; contentType: string }>();
-      if (!speakerPhoto) {
+      if (!speakerPhoto && !textFirst) {
         await ctx.progress('Membuat ilustrasi cover');
         illustrations.set(
           0,
@@ -88,7 +91,7 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
         );
       }
       for (const [index, slide] of design.slides.entries()) {
-        if (slide.kind !== 'content') continue;
+        if (slide.kind !== 'content' || textFirst) continue;
         await ctx.progress(`Membuat ilustrasi slide ${index + 1}`);
         try {
           illustrations.set(

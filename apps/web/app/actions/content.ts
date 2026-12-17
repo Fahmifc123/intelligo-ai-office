@@ -1,6 +1,6 @@
 'use server';
 
-import { ContentFormat, ContentPillar } from '@intelligo/shared';
+import { ContentFormat, ContentPillar, DesignStyle } from '@intelligo/shared';
 import { z } from 'zod';
 import { authorize } from '@/lib/auth';
 import { getAdminSupabase } from '@/lib/supabase/admin';
@@ -14,6 +14,7 @@ const NewIdea = z.object({
   pillar: ContentPillar,
   format: ContentFormat.exclude(['reel']),
   classId: z.guid().nullable(),
+  designStyle: DesignStyle.default('illustrated'),
   /** File slug in brand/speakers on the worker (real photo, used as-is). */
   speakerPhoto: z
     .string()
@@ -40,6 +41,7 @@ export async function addContentIdea(
         format: parsed.data.format,
         class_id: parsed.data.classId,
         speaker_photo: parsed.data.speakerPhoto,
+        design_style: parsed.data.designStyle,
         idea: { source: 'manual', requested_by: viewer.role },
       })
       .select('id')

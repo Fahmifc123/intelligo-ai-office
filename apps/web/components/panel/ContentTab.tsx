@@ -7,6 +7,8 @@ import {
   CONTENT_STATUS_LABELS,
   ContentBrief,
   ContentPillar,
+  DESIGN_STYLE_LABELS,
+  DesignStyle,
   type ContentEventType,
   type ContentFormat,
   type MemberRole,
@@ -197,6 +199,7 @@ function NewIdeaForm({
   const [format, setFormat] = useState<Exclude<ContentFormat, 'reel'>>('carousel');
   const [classId, setClassId] = useState<string>('');
   const [speakerPhoto, setSpeakerPhoto] = useState('');
+  const [designStyle, setDesignStyle] = useState<DesignStyle>('illustrated');
   const [pending, startTransition] = useTransition();
 
   const submit = (): void => {
@@ -207,6 +210,7 @@ function NewIdeaForm({
         format,
         classId: classId || null,
         speakerPhoto: speakerPhoto.trim() || null,
+        designStyle,
       });
       if (!result.ok) onError(result.error);
       else {
@@ -268,6 +272,23 @@ function NewIdeaForm({
           </select>
         </label>
       </div>
+      <label className="grid gap-1 text-xs font-semibold">
+        Mode desain
+        <select
+          value={designStyle}
+          onChange={(e) => setDesignStyle(DesignStyle.parse(e.target.value))}
+          className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm font-normal"
+        >
+          {DesignStyle.options.map((d) => (
+            <option key={d} value={d}>
+              {DESIGN_STYLE_LABELS[d]}
+            </option>
+          ))}
+        </select>
+        <span className="font-normal text-muted">
+          Text-first: tipografi tegas tanpa gambar AI, cepat dan teks selalu tepat.
+        </span>
+      </label>
       <label className="grid gap-1 text-xs font-semibold">
         Foto pembicara (opsional)
         <input

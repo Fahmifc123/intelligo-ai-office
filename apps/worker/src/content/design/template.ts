@@ -20,6 +20,8 @@ export const SlideSpec = z.object({
   accent: z.string(),
   /** Small orange label above the heading (e.g. PENDAFTARAN DIBUKA). */
   eyebrow: z.string().max(40).default(''),
+  /** 'text_first' renders the editorial Catatan Mentor layout (typography only). */
+  layout: z.enum(['illustrated', 'text_first']).default('illustrated'),
   mascot: z
     .enum(['melambai', 'menunjuk', 'bingung', 'jempol', 'berpikir', 'tangan_terbuka'])
     .nullable(),
@@ -94,6 +96,32 @@ export function buildDesign(
   brief: ContentBrief,
   cls: ClassScheduleRow | undefined,
   format: 'poster' | 'carousel' | 'reel',
+  style: 'illustrated' | 'text_first' = 'illustrated',
+): DesignSpec {
+  const spec = buildIllustrated(title, brief, cls, format);
+  if (style === 'illustrated') return spec;
+  // Editorial mode: cream pages with navy type, a navy closing page; logo variant follows.
+  return {
+    ...spec,
+    slides: spec.slides.map((slide) => ({
+      ...slide,
+      layout: 'text_first' as const,
+      background: slide.kind === 'cta' ? BRAND.navy : CREAM,
+      text: slide.kind === 'cta' ? BRAND.white : BRAND.navy,
+      eyebrow: 'Catatan Mentor',
+      mascot: null,
+    })),
+  };
+}
+
+/** Warm off-white page of the text-first mode. */
+export const CREAM = '#FBF7F2';
+
+function buildIllustrated(
+  title: string,
+  brief: ContentBrief,
+  cls: ClassScheduleRow | undefined,
+  format: 'poster' | 'carousel' | 'reel',
 ): DesignSpec {
   const facts = classFacts(cls);
   const cover: SlideSpec = {
@@ -106,6 +134,7 @@ export function buildDesign(
     accent: BRAND.orange,
     eyebrow: facts.date ? 'PENDAFTARAN DIBUKA' : '',
     mascot: null,
+    layout: 'illustrated',
   };
   const ctaText = splitCta(brief.cta);
   const cta: SlideSpec = {
@@ -122,6 +151,7 @@ export function buildDesign(
     accent: BRAND.orange,
     eyebrow: 'DAFTAR SEKARANG',
     mascot: null,
+    layout: 'illustrated',
   };
   // A poster is one image; a brief with several points needs a carousel or the points are lost.
   if (format === 'poster' && brief.slides.length < 2) {
@@ -142,6 +172,7 @@ export function buildDesign(
     accent: BRAND.orange,
     eyebrow: '',
     mascot: null,
+    layout: 'illustrated',
   }));
   while (content.length < 2) {
     content.push({
@@ -154,6 +185,7 @@ export function buildDesign(
       accent: BRAND.orange,
       eyebrow: '',
       mascot: null,
+      layout: 'illustrated',
     });
   }
   return {

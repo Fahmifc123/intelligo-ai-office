@@ -161,6 +161,14 @@ export const HumanNote = z.object({
 });
 export type HumanNote = z.infer<typeof HumanNote>;
 
+/** Design mode: AI illustrations under template text, or the typography-only editorial layout. */
+export const DesignStyle = z.enum(['illustrated', 'text_first']);
+export type DesignStyle = z.infer<typeof DesignStyle>;
+export const DESIGN_STYLE_LABELS: Record<DesignStyle, string> = {
+  illustrated: 'Ilustrasi',
+  text_first: 'Text-first (Catatan Mentor)',
+};
+
 export const ContentItemRow = z.object({
   id: z.guid(),
   org_id: z.guid(),
@@ -184,6 +192,7 @@ export const ContentItemRow = z.object({
   tebar_accounts: z.array(z.string()).default([]),
   human_notes: z.array(HumanNote).default([]),
   approved_by: z.string().nullable().default(null),
+  design_style: DesignStyle.default('illustrated'),
   /** Slug of a real photo in brand/speakers, placed on the cover as-is. */
   speaker_photo: z.string().nullable().default(null),
   review_notes: z.string().nullable(),

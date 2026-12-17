@@ -80,6 +80,124 @@ const pill = (text: string, size: number, style: Style = {}): ReactElement =>
     text,
   );
 
+/** Editorial "Catatan Mentor" page: bold type, brush highlight, accent bar; no generated art. */
+function textFirstElement(spec: SlideSpec, index: number, total: number): ReactElement {
+  const dark = spec.kind === 'cta';
+  const ink = dark ? BRAND.white : BRAND.navy;
+  const soft = dark ? '#D5E1EC' : '#4A5868';
+  const panel = dark ? '#16486A' : '#FCE9DB';
+  const { lead, highlight } = splitHighlight(spec.heading);
+  const size = spec.kind === 'content' ? 84 : spec.kind === 'cta' ? 76 : 92;
+  const counter = `${String(index + 1).padStart(2, '0')}/${String(total).padStart(2, '0')}`;
+  const panelText = spec.kind === 'cover' ? spec.body : spec.facts.join('  ·  ');
+  return el(
+    'div',
+    {
+      width: SLIDE_WIDTH,
+      height: SLIDE_HEIGHT,
+      flexDirection: 'column',
+      backgroundColor: spec.background,
+      color: ink,
+      fontFamily: 'Inter',
+      padding: PAD,
+      boxSizing: 'border-box',
+    },
+    [
+      // Space for the official logo, pasted by the Finisher (never rendered as text).
+      el('div', { width: 300, height: 90 }),
+      el(
+        'div',
+        {
+          marginTop: 64,
+          alignSelf: 'flex-start',
+          border: `3px solid ${ink}`,
+          borderRadius: 999,
+          padding: '8px 28px',
+          fontSize: 30,
+          fontWeight: 600,
+        },
+        spec.eyebrow || 'Catatan Mentor',
+      ),
+      el(
+        'div',
+        {
+          flexDirection: 'column',
+          width: INNER,
+          marginTop: 40,
+          fontSize: size,
+          fontWeight: 800,
+          lineHeight: 1.05,
+        },
+        [
+          lead ? el('div', { flexWrap: 'wrap', width: INNER }, lead) : el('div', {}),
+          el(
+            'div',
+            {
+              alignSelf: 'flex-start',
+              maxWidth: INNER,
+              flexWrap: 'wrap',
+              marginTop: 14,
+              backgroundColor: BRAND.orange,
+              color: BRAND.white,
+              fontWeight: 900,
+              fontStyle: 'italic',
+              padding: `${Math.round(size * 0.12)}px ${Math.round(size * 0.3)}px`,
+              borderRadius: '14px 26px 12px 30px',
+              transform: 'rotate(-1.5deg)',
+            },
+            highlight,
+          ),
+        ],
+      ),
+      spec.kind !== 'cover' && spec.body
+        ? el('div', { marginTop: 48, width: INNER }, [
+            el('div', { width: 8, borderRadius: 4, backgroundColor: BRAND.orange }),
+            el(
+              'div',
+              {
+                flexWrap: 'wrap',
+                width: INNER - 40,
+                marginLeft: 32,
+                fontSize: 44,
+                lineHeight: 1.36,
+                fontWeight: 400,
+                color: soft,
+              },
+              spec.body,
+            ),
+          ])
+        : el('div', {}),
+      panelText
+        ? el(
+            'div',
+            {
+              marginTop: 44,
+              width: INNER,
+              flexWrap: 'wrap',
+              backgroundColor: panel,
+              borderRadius: 28,
+              padding: '30px 40px',
+              boxSizing: 'border-box',
+              fontSize: 46,
+              fontWeight: 800,
+              color: dark ? BRAND.white : BRAND.navy,
+            },
+            panelText,
+          )
+        : el('div', {}),
+      el('div', { flexDirection: 'column', marginTop: 'auto', width: INNER }, [
+        el('div', { fontSize: 32, fontWeight: 600, color: soft }, counter),
+        el('div', { height: 2, backgroundColor: soft, marginTop: 20, opacity: 0.6 }),
+        el(
+          'div',
+          { alignSelf: 'flex-end', marginTop: 18, fontSize: 36, fontWeight: 800, color: ink },
+          'intelligo.id',
+        ),
+      ]),
+    ],
+  );
+}
+
 function slideElement(
   spec: SlideSpec,
   index: number,
@@ -87,6 +205,7 @@ function slideElement(
   illustration?: string,
   photoSlot = false,
 ): ReactElement {
+  if (spec.layout === 'text_first') return textFirstElement(spec, index, total);
   const mascot = mascotDataUri(spec.mascot);
   const big = spec.kind !== 'content';
   const { lead, highlight } = splitHighlight(spec.heading);
