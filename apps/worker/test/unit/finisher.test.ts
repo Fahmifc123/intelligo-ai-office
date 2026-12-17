@@ -42,7 +42,8 @@ describe('finisher', () => {
     const after = await sharp(await sharp(out.feed).extract(region).toBuffer()).stats();
     expect(after.channels[0]?.max).toBeGreaterThan((before.channels[0]?.max ?? 0) + 50);
     expect(logoFile(BRAND.navy)).toMatch(/logo-dark-bg\.png$/);
-    expect(logoFile('#ffffff')).toMatch(/logo-light-bg\.png$/);
+    expect(logoFile('#ffffff')).toMatch(/logos\/horizontal-color\.png$/);
+    expect(logoFile(BRAND.orange)).toMatch(/logos\/horizontal-white\.png$/);
   });
 
   it('places a real speaker photo as-is and only accepts safe slugs', async () => {

@@ -25,8 +25,22 @@ function luminance(hex: string): number {
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 }
 
+/**
+ * Picks the official logo variant for a background: white on orange (never navy text on
+ * orange), full color on light pages, the orange-accent dark version on navy.
+ */
 export function logoFile(background: string, dir = BRAND_DIR): string {
-  return resolve(dir, luminance(background) < 0.5 ? 'logo-dark-bg.png' : 'logo-light-bg.png');
+  const hex = background.replace('#', '').toUpperCase();
+  const n = Number.parseInt(hex, 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const orange = r > 200 && g < 140 && b < 80;
+  const pick = (variant: string, fallback: string): string => {
+    const file = resolve(dir, 'logos', `${variant}.png`);
+    return existsSync(file) ? file : resolve(dir, fallback);
+  };
+  if (orange) return pick('horizontal-white', 'logo-dark-bg.png');
+  if (luminance(background) < 0.5) return resolve(dir, 'logo-dark-bg.png');
+  return pick('horizontal-color', 'logo-light-bg.png');
 }
 
 /** Slug of a speaker photo in brand/speakers; only safe file names, never a path. */
