@@ -1,7 +1,12 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { deleteContent, deleteContentAtGate, requestContentIdeas } from '@/app/actions/content';
+import {
+  deleteContent,
+  deleteContentAtGate,
+  resetContent,
+  requestContentIdeas,
+} from '@/app/actions/content';
 
 /** "Cari ide baru": asks the strategist for 3 to 5 fresh ideas, optionally on a topic. */
 export function RequestIdeas({
@@ -177,6 +182,60 @@ export function DeleteGateButton({
         onClick={() =>
           start(async () => {
             const result = await deleteContentAtGate({ status });
+            if (!result.ok) onError(result.error);
+            setConfirming(false);
+          })
+        }
+        className="rounded-full bg-warn px-3 py-1 font-semibold text-white disabled:opacity-60"
+      >
+        {busy ? 'Menghapus...' : 'Ya, hapus semua'}
+      </button>
+      <button
+        type="button"
+        onClick={() => setConfirming(false)}
+        className="rounded-full border border-line px-3 py-1 font-semibold"
+      >
+        Batal
+      </button>
+    </span>
+  );
+}
+
+/** Owner: delete every unposted item (ideas, drafts, in progress) to start over. */
+export function ResetContentButton({
+  count,
+  onError,
+}: {
+  count: number;
+  onError(message: string): void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, start] = useTransition();
+  if (count === 0) return null;
+  if (!confirming) {
+    return (
+      <button
+        type="button"
+        data-testid="reset-content"
+        onClick={() => setConfirming(true)}
+        className="text-xs font-semibold text-warn hover:underline"
+      >
+        Hentikan dan hapus semua konten
+      </button>
+    );
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-2 text-xs">
+      <span>
+        Hentikan semua agen konten dan hapus {count} konten yang belum tayang (termasuk yang sedang
+        dikerjakan)?
+      </span>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() =>
+          start(async () => {
+            const result = await resetContent();
             if (!result.ok) onError(result.error);
             setConfirming(false);
           })

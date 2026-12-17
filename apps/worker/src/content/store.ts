@@ -70,8 +70,10 @@ export interface ContentEventInput {
 
 export async function logContentEvent(q: Queryable, event: ContentEventInput): Promise<void> {
   await q.query(
+    // Skipped when the item was deleted meanwhile (the owner can reset content mid-stage).
     `insert into public.content_events (org_id, actor, agent_id, content_id, type, message, payload)
-     values ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+     select $1, $2, $3, $4, $5, $6, $7::jsonb
+      where $4::uuid is null or exists (select 1 from public.content_items where id = $4::uuid)`,
     [
       event.orgId,
       event.actor,
@@ -152,4 +154,17 @@ export async function recordFailure(
     [id, note, backoffMs],
   );
   return result.rows[0]?.attempts ?? 0;
+}
+
+/** Thrown inside a stage when its item was deleted by the owner; the stage just stops. */
+export class ContentDeletedError extends Error {
+  constructor() {
+    super('konten sudah dihapus');
+    this.name = 'ContentDeletedError';
+  }
+}
+
+export async function contentExists(q: Queryable, id: string): Promise<boolean> {
+  const r = await q.query('select 1 from public.content_items where id = $1', [id]);
+  return (r.rowCount ?? 0) > 0;
 }

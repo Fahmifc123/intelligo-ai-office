@@ -11,6 +11,8 @@ import type { Logger } from '../lib/log';
 import { setAgentState } from '../state/agent-state';
 import {
   claimNext,
+  ContentDeletedError,
+  contentExists,
   logContentEvent,
   patchContent,
   recordFailure,
@@ -160,6 +162,8 @@ export class ContentRunner {
       role: handler.role,
       agentId,
       progress: async (message) => {
+        // Every progress step is a checkpoint: a deleted item stops long work (illustrations).
+        if (!(await contentExists(db, item.id))) throw new ContentDeletedError();
         await logContentEvent(db, {
           orgId,
           actor: handler.role,
@@ -186,8 +190,17 @@ export class ContentRunner {
     try {
       result = await handler.process(item, ctx);
     } catch (error) {
+      if (error instanceof ContentDeletedError || !(await contentExists(db, item.id))) {
+        log.info({ contentId: item.id, role: handler.role }, 'konten dihapus, tahap dihentikan');
+        await setBubble('Konten dihapus, berhenti', false);
+        return;
+      }
       await this.fail(handler, item, agentId, error);
       await setBubble('Error, dicoba lagi nanti', false);
+      return;
+    }
+    if (!(await contentExists(db, item.id))) {
+      await setBubble('Konten dihapus, berhenti', false);
       return;
     }
     if (result.patch) await patchContent(db, item.id, result.patch);

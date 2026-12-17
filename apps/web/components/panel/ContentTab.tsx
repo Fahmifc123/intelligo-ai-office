@@ -24,7 +24,12 @@ import {
   retryContent,
   sendToFinalGate,
 } from '@/app/actions/content';
-import { DeleteContentButton, DeleteGateButton, RequestIdeas } from './ContentControls';
+import {
+  DeleteContentButton,
+  DeleteGateButton,
+  RequestIdeas,
+  ResetContentButton,
+} from './ContentControls';
 import { SlideActions } from './SlidePreview';
 import { formatDateTimeWib, formatTimeWib } from '@/lib/format';
 import type { ContentItemRow, OfficeSnapshot } from '@/lib/office/types';
@@ -90,6 +95,12 @@ export function ContentTab({ snapshot, role, onError }: Props) {
             onError={onError}
           />
           <NewIdeaForm snapshot={snapshot} onError={onError} />
+          {isOwner ? (
+            <ResetContentButton
+              count={items.filter((i) => i.status !== 'posted').length}
+              onError={onError}
+            />
+          ) : null}
         </div>
       ) : null}
 

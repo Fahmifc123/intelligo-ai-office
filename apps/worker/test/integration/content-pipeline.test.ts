@@ -112,6 +112,30 @@ describe.skipIf(!hasTestDatabase)('content pipeline foundation (database)', () =
     expect(await claimNext(t.db, TEST_ORG_ID, 'strategist:1', 'idea')).toBeUndefined();
   });
 
+  it('stops a stage quietly when the owner deletes the item mid-work', async () => {
+    const id = await insert('Ide dihapus');
+    let reachedAfterDelete = false;
+    const handler: StageHandler = {
+      role: 'strategist',
+      from: 'idea',
+      async process(_item, ctx) {
+        await t.db.query('delete from public.content_items where id = $1', [id]);
+        await ctx.progress('Brainstorm hook');
+        reachedAfterDelete = true;
+        return { to: 'awaiting_brief_approval', summary: 'tidak sampai sini' };
+      },
+    };
+    const runner = new ContentRunner({
+      db: t.db,
+      log: createTestLogger(),
+      orgId: TEST_ORG_ID,
+      handlers: [handler],
+    });
+    expect(await runner.tick(handler)).toBe(true);
+    expect(reachedAfterDelete).toBe(false);
+    expect(await loadContent(t.db, id)).toBeUndefined();
+  });
+
   it('runs a stage, records claimed/handoff events, and moves the item on', async () => {
     const id = await insert('Ide F');
     const handler: StageHandler = {

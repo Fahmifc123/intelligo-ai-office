@@ -324,3 +324,21 @@ export async function deleteContentAtGate(
     return { deleted: data?.length ?? 0 };
   });
 }
+
+/**
+ * "Mulai ulang": deletes every content item that has not been posted, including items an
+ * agent is working on (the worker stops at its next progress checkpoint).
+ */
+export async function resetContent(): Promise<ActionResult<{ deleted: number }>> {
+  return runAction(async () => {
+    const viewer = await authorize(['owner']);
+    const { data, error } = await getAdminSupabase()
+      .from('content_items')
+      .delete()
+      .eq('org_id', viewer.orgId)
+      .neq('status', 'posted')
+      .select('id');
+    if (error) throw new UserError('Gagal menghapus konten.');
+    return { deleted: data?.length ?? 0 };
+  });
+}
