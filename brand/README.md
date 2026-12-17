@@ -12,3 +12,7 @@ AI tidak pernah menggambar logo.
   tidak pernah dibuat atau diubah AI. Nama file = slug yang diisi di kolom "Foto pembicara" ide konten.
 
 Ganti file dengan versi resmi terbaru bila logo berubah; nama file harus tetap.
+
+## Playbook konten
+
+`brand/playbooks/` berisi panduan brainstorming dan produksi carousel (first text, image elements, alur persuasi, checklist). Agen strategist dan designer mengikuti ringkasannya di `agents/prompts/`.

@@ -119,7 +119,7 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
         await ctx.progress('Membuat ilustrasi cover');
         illustrations.set(
           0,
-          await draw(`${guide}\n\nTopik: ${item.title}\nAngle: ${brief.angle}${revision}`, 1),
+          await draw(`${guide}\n\nIlustrasi sampul (visual hero carousel). Tentukan 3 sampai 5 image elements konkret yang memvisualkan masalah atau hook topik ini, dengan satu visual hero yang jelas.\nTopik: ${item.title}\nAngle: ${brief.angle}${revision}`, 1),
         );
       }
       // Pictures go on some content slides only (every other one, at most three); the rest
@@ -140,7 +140,7 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
           illustrations.set(
             index,
             await draw(
-              `${guide}\n\nIlustrasi pendukung untuk satu slide carousel, tanpa teks, tanpa huruf, tanpa logo, tanpa wajah orang asli. Komposisi lebar (landscape), gaya sama dengan sampul.\nTopik carousel: ${item.title}\nIsi slide: ${slide.heading}. ${slide.body}${revision}`,
+              `${guide}\n\nIlustrasi pendukung untuk satu slide carousel, tanpa teks, tanpa huruf, tanpa logo, tanpa wajah orang asli. Komposisi lebar (landscape), gaya sama dengan sampul.\nTentukan sendiri 3 sampai 5 image elements konkret yang memvisualkan isi slide ini (satu visual hero, objek pendukung, ikon atau kartu), susun rapi dengan ruang lapang, semua objek utuh di dalam bingkai.\nTopik carousel: ${item.title}\nIsi slide: ${slide.heading}. ${slide.body}${revision}`,
               index + 1,
             ),
           );
