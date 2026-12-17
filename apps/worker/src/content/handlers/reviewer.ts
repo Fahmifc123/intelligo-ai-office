@@ -13,6 +13,11 @@ const LanguageReview = z.object({
   issues: z
     .array(z.object({ target: z.enum(['caption', 'design']), message: z.string().min(1).max(300) }))
     .max(10),
+  /** Exact text replacements for slide text; applied to the brief so the redesign fixes them. */
+  fixes: z
+    .array(z.object({ find: z.string().min(2).max(240), replace: z.string().max(240) }))
+    .max(10)
+    .default([]),
 });
 
 const REVIEW_JSON_SCHEMA = {
@@ -31,8 +36,19 @@ const REVIEW_JSON_SCHEMA = {
         additionalProperties: false,
       },
     },
+    fixes: {
+      type: 'array',
+      description:
+        'Untuk setiap masalah teks slide: potongan teks persis seperti tertulis (find) dan penggantinya (replace).',
+      items: {
+        type: 'object',
+        properties: { find: { type: 'string' }, replace: { type: 'string' } },
+        required: ['find', 'replace'],
+        additionalProperties: false,
+      },
+    },
   },
-  required: ['passed', 'issues'],
+  required: ['passed', 'issues', 'fixes'],
   additionalProperties: false,
 };
 
@@ -52,6 +68,7 @@ export function reviewerHandler(
       await ctx.progress('Cek data terhadap jadwal kelas');
       const cls = item.class_id ? await loadClass(deps.db, item.class_id) : undefined;
       const issues: QaIssue[] = await runQaChecks(item, cls, deps.media);
+      const fixes: Array<{ find: string; replace: string }> = [];
 
       if (issues.length === 0 && useLlm) {
         await ctx.progress('Cek ejaan dan klaim');
@@ -83,11 +100,17 @@ export function reviewerHandler(
         // Fail closed: without a valid review the item is not passed on.
         if (!result.value)
           throw new Error(`Review bahasa tidak valid: ${result.error ?? 'tanpa jawaban'}`);
-        if (!result.value.passed) issues.push(...result.value.issues);
+        if (!result.value.passed) {
+          issues.push(...result.value.issues);
+          fixes.push(...result.value.fixes);
+        }
       }
 
       if (issues.length > 0) {
+        // Slide text comes from the brief: correct it there, or the redesign repeats the error.
+        const brief = applyTextFixes(item.brief, fixes);
         return {
+          ...(brief.changed ? { patch: { brief: brief.value } } : {}),
           to: 'revision_requested',
           then: revisionTarget(issues),
           note: issues
@@ -100,4 +123,30 @@ export function reviewerHandler(
       return { to: 'qa_passed', summary: 'Lolos QA' };
     },
   };
+}
+
+/** Applies exact find/replace pairs to every string in the brief JSON. */
+export function applyTextFixes(
+  brief: unknown,
+  fixes: ReadonlyArray<{ find: string; replace: string }>,
+): { value: unknown; changed: boolean } {
+  let changed = false;
+  const walk = (node: unknown): unknown => {
+    if (typeof node === 'string') {
+      let text = node;
+      for (const fix of fixes) {
+        if (fix.find && text.includes(fix.find)) {
+          text = text.split(fix.find).join(fix.replace);
+          changed = true;
+        }
+      }
+      return text;
+    }
+    if (Array.isArray(node)) return node.map(walk);
+    if (node && typeof node === 'object')
+      return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, walk(v)]));
+    return node;
+  };
+  const value = walk(brief);
+  return { value, changed };
 }

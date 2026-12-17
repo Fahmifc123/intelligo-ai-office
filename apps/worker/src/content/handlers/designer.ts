@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { ContentBrief, type ContentItemRow } from '@intelligo/shared';
 import type { WorkerEnv } from '@intelligo/shared/env';
@@ -30,6 +31,8 @@ function assetName(item: ContentItemRow, index: number, size = 'feed'): string {
     .slice(0, 20);
   return `${item.org_id}/${item.id}/${key}.jpg`;
 }
+
+const PreviousIllustrations = z.record(z.string(), z.string().url());
 
 /**
  * Poster Designer (spec section 7): text, dates, prices, and links are rendered by code from the
@@ -90,7 +93,26 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
 
       // index -> illustration; the cover is required, content slides are best effort.
       const illustrations = new Map<number, { bytes: Buffer; contentType: string }>();
-      if (!speakerPhoto && !textFirst) {
+      // Illustrations from the previous round. QA only reviews text and data, so a revision
+      // reuses them instead of drawing everything again (minutes per image).
+      const previous = PreviousIllustrations.safeParse(
+        (item.design as { illustrations?: unknown } | null)?.illustrations,
+      );
+      const reused: Record<string, string> = {};
+      const cached = async (index: number): Promise<boolean> => {
+        const url = previous.success ? previous.data[String(index)] : undefined;
+        if (!url) return false;
+        try {
+          illustrations.set(index, { bytes: await deps.media.read(url), contentType: 'image/png' });
+          reused[String(index)] = url;
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      if (!speakerPhoto && !textFirst && (await cached(0))) {
+        await ctx.progress('Ilustrasi cover dipakai ulang dari putaran sebelumnya');
+      } else if (!speakerPhoto && !textFirst) {
         await ctx.progress('Membuat ilustrasi cover');
         illustrations.set(
           0,
@@ -99,6 +121,7 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
       }
       for (const [index, slide] of design.slides.entries()) {
         if (slide.kind !== 'content' || textFirst) continue;
+        if (await cached(index)) continue;
         await ctx.progress(`Membuat ilustrasi slide ${index + 1}`);
         try {
           illustrations.set(
@@ -114,6 +137,18 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
             `Ilustrasi slide ${index + 1} dilewati: ${error instanceof Error ? error.message.slice(0, 120) : 'gagal'}`,
           );
         }
+      }
+
+      // Keep the raw illustrations so the next revision can reuse them.
+      const illustrationUrls: Record<string, string> = { ...reused };
+      for (const [index, art] of illustrations) {
+        if (illustrationUrls[String(index)]) continue;
+        const ext = art.contentType.includes('png') ? 'png' : 'jpg';
+        illustrationUrls[String(index)] = await deps.media.upload(
+          `${item.org_id}/${item.id}/art-${item.revision_count}-${index}.${ext}`,
+          art.bytes,
+          art.contentType,
+        );
       }
 
       const urls: string[] = [];
@@ -145,7 +180,7 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
         to: 'designed',
         patch: {
           asset_urls: urls,
-          design: { ...design, variants },
+          design: { ...design, variants, illustrations: illustrationUrls },
           ...(item.format === 'poster' && design.slides.length > 1
             ? { format: 'carousel' as const }
             : {}),
