@@ -80,8 +80,10 @@ export function estimateWalkMs(
  */
 export const DEFAULT_BRAND_GUIDE = [
   'Brand Intelligo.id: lembaga pelatihan Data Science & AI di Bandung.',
-  'Warna utama navy #023047 dan oranye #FF5400, latar putih atau navy gelap.',
-  'Gaya modern, bersih, profesional: banyak ruang kosong, ilustrasi flat atau foto suasana belajar, ikon data (grafik, kode, laptop).',
+  'Warna utama navy #023047 dan oranye #FF5400, ditambah putih; latar gradasi navy gelap dengan cahaya oranye di pojok bawah, atau krem terang untuk seri "Catatan Mentor".',
+  'Judul sans-serif sangat tebal, frasa kunci dalam pill oranye berteks putih; aksen tiga garis pendek oranye di dekat judul.',
+  'Visual: foto realistis sinematik (anak muda dengan laptop dan dashboard data, lampu hangat) atau mockup laptop; daftar dalam kartu membulat dengan ikon atau badge angka oranye.',
+  'Slide terakhir selalu CTA: bar oranye penuh berisi link intelligo.id atau WhatsApp.',
   'Teks tebal sans-serif, judul besar, maksimal dua baris; tidak ada teks lain selain yang diminta.',
   'Konsisten antar slide: layout, warna, dan tipografi sama; slide pertama paling mencolok.',
 ].join('\n');
