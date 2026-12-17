@@ -71,6 +71,24 @@ export function classFacts(cls: ClassScheduleRow | undefined): {
  * Cover, content slides (2 to 6), and a closing call to action. Text comes from the brief and
  * class_schedule; colors follow the brand rules (no black on orange).
  */
+/**
+ * Splits a long call to action into a heading that fits and a body with the rest, at a sentence
+ * or word boundary, so no word is ever cut in half.
+ */
+export function splitCta(cta: string, max = 90): { heading: string; rest: string } {
+  const text = cta.trim();
+  if (text.length <= max) return { heading: text, rest: '' };
+  const sentence = text.match(/^(.+?[.!?])\s+(.*)$/s);
+  if (sentence?.[1] && sentence[1].length <= max) {
+    return { heading: sentence[1], rest: sentence[2] ?? '' };
+  }
+  const clause = text.slice(0, max + 1).search(/,[^,]*$/);
+  if (clause > 20) return { heading: text.slice(0, clause), rest: text.slice(clause + 1).trim() };
+  const space = text.lastIndexOf(' ', max);
+  const cut = space > 20 ? space : max;
+  return { heading: text.slice(0, cut), rest: text.slice(cut).trim() };
+}
+
 export function buildDesign(
   title: string,
   brief: ContentBrief,
@@ -89,10 +107,11 @@ export function buildDesign(
     eyebrow: facts.date ? 'PENDAFTARAN DIBUKA' : '',
     mascot: null,
   };
+  const ctaText = splitCta(brief.cta);
   const cta: SlideSpec = {
     kind: 'cta',
-    heading: brief.cta.slice(0, 90),
-    body: facts.promo.slice(0, 260),
+    heading: ctaText.heading,
+    body: [ctaText.rest, facts.promo].filter(Boolean).join(' ').slice(0, 260),
     facts: [
       facts.date ? `Mulai ${facts.date}` : '',
       facts.price ? `Investasi ${facts.price}` : '',

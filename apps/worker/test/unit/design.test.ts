@@ -8,7 +8,7 @@ import {
   MIN_CONTRAST,
 } from '../../src/content/design/palette';
 import { renderSlide } from '../../src/content/design/render';
-import { buildDesign } from '../../src/content/design/template';
+import { splitCta, buildDesign } from '../../src/content/design/template';
 
 const cls = ClassScheduleRow.parse({
   id: '00000000-0000-4000-8000-00000000c001',
@@ -74,6 +74,16 @@ describe('buildDesign', () => {
       ],
     };
     expect(buildDesign('Tips', many, undefined, 'poster').slides).toHaveLength(5);
+  });
+
+  it('never cuts a long call to action mid-word', () => {
+    const cta =
+      'Simpan poster ini sebagai checklist belajarmu, dan share ke temanmu yang ingin jadi data analyst. Follow Intelligo ID untuk tips data dan AI lainnya.';
+    const out = splitCta(cta);
+    expect(out.heading.length).toBeLessThanOrEqual(90);
+    expect(`${out.heading} ${out.rest}`.replace(/,? /g, ' ')).toContain('data analyst');
+    expect(cta.startsWith(out.heading)).toBe(true);
+    expect(out.heading.endsWith('data a')).toBe(false);
   });
 
   it('makes a single slide for a poster', () => {
