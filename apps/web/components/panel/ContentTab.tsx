@@ -92,23 +92,23 @@ export function ContentTab({ snapshot, role, onError }: Props) {
         </div>
       ) : null}
 
-      <section aria-label="Persetujuan ide" className="grid gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-bold tracking-wide text-muted uppercase">
+      <details open aria-label="Persetujuan ide" className="group/gate grid gap-2">
+        <summary className="cursor-pointer">
+          <h3 className="inline text-xs font-bold tracking-wide text-muted uppercase">
             Gerbang 1: persetujuan ide ({ideas.length})
           </h3>
-          {isOwner ? (
-            <DeleteGateButton
-              status="awaiting_brief_approval"
-              count={ideas.length}
-              label="ide"
-              onError={onError}
-            />
-          ) : null}
-        </div>
+        </summary>
+        {isOwner ? (
+          <DeleteGateButton
+            status="awaiting_brief_approval"
+            count={ideas.length}
+            label="ide"
+            onError={onError}
+          />
+        ) : null}
         {ideas.length === 0 ? <p className="text-sm text-muted">Belum ada.</p> : null}
         {ideas.map((item) => (
-          <ContentCard
+          <CollapsibleCard
             key={item.id}
             item={item}
             canDecide={isOwner}
@@ -116,15 +116,17 @@ export function ContentTab({ snapshot, role, onError }: Props) {
             snapshot={snapshot}
           />
         ))}
-      </section>
+      </details>
 
-      <section aria-label="Meja Approval" className="grid gap-2">
-        <h3 className="text-xs font-bold tracking-wide text-muted uppercase">
-          Gerbang 2: persetujuan final ({waiting.length})
-        </h3>
+      <details open aria-label="Meja Approval" className="group/gate grid gap-2">
+        <summary className="cursor-pointer">
+          <h3 className="inline text-xs font-bold tracking-wide text-muted uppercase">
+            Gerbang 2: persetujuan final ({waiting.length})
+          </h3>
+        </summary>
         {waiting.length === 0 ? <p className="text-sm text-muted">Belum ada.</p> : null}
         {waiting.map((item) => (
-          <ContentCard
+          <CollapsibleCard
             key={item.id}
             item={item}
             canDecide={isOwner}
@@ -132,15 +134,17 @@ export function ContentTab({ snapshot, role, onError }: Props) {
             snapshot={snapshot}
           />
         ))}
-      </section>
+      </details>
 
       {upcoming.length > 0 ? (
-        <section aria-label="Siap tayang" className="grid gap-2">
-          <h3 className="text-xs font-bold tracking-wide text-muted uppercase">
-            Disetujui, menunggu tayang ({upcoming.length})
-          </h3>
+        <details open aria-label="Siap tayang" className="group/gate grid gap-2">
+          <summary className="cursor-pointer">
+            <h3 className="inline text-xs font-bold tracking-wide text-muted uppercase">
+              Disetujui, menunggu tayang ({upcoming.length})
+            </h3>
+          </summary>
           {upcoming.map((item) => (
-            <ContentCard
+            <CollapsibleCard
               key={item.id}
               item={item}
               canDecide={isOwner}
@@ -148,16 +152,18 @@ export function ContentTab({ snapshot, role, onError }: Props) {
               snapshot={snapshot}
             />
           ))}
-        </section>
+        </details>
       ) : null}
 
       {attention.length > 0 ? (
-        <section aria-label="Perlu perhatian" className="grid gap-2">
-          <h3 className="text-xs font-bold tracking-wide text-muted uppercase">
-            Perlu perhatian ({attention.length})
-          </h3>
+        <details open aria-label="Perlu perhatian" className="group/gate grid gap-2">
+          <summary className="cursor-pointer">
+            <h3 className="inline text-xs font-bold tracking-wide text-muted uppercase">
+              Perlu perhatian ({attention.length})
+            </h3>
+          </summary>
           {attention.map((item) => (
-            <ContentCard
+            <CollapsibleCard
               key={item.id}
               item={item}
               canDecide={isOwner}
@@ -165,7 +171,7 @@ export function ContentTab({ snapshot, role, onError }: Props) {
               snapshot={snapshot}
             />
           ))}
-        </section>
+        </details>
       ) : null}
 
       <section aria-label="Pipeline konten" className="grid gap-2">
@@ -407,6 +413,24 @@ function ContentTimeline({ snapshot, contentId }: { snapshot: OfficeSnapshot; co
         </li>
       ))}
     </ol>
+  );
+}
+
+function CollapsibleCard(props: Parameters<typeof ContentCard>[0]) {
+  const { item } = props;
+  return (
+    <details className="rounded-lg border border-line bg-surface">
+      <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-sm">
+        <span className="min-w-0 flex-1 font-semibold">{item.title}</span>
+        <span className="text-xs text-muted">
+          {CONTENT_STATUS_LABELS[item.status]}
+          {item.scheduled_at ? ` · ${formatDateTimeWib(item.scheduled_at)}` : ''}
+        </span>
+      </summary>
+      <div className="p-2 pt-0">
+        <ContentCard {...props} />
+      </div>
+    </details>
   );
 }
 
