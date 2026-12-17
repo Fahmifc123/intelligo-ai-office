@@ -7,6 +7,7 @@ import {
   CONTENT_STATUS_LABELS,
   ContentBrief,
   ContentPillar,
+  type ContentEventType,
   type ContentFormat,
   type MemberRole,
 } from '@intelligo/shared';
@@ -83,7 +84,7 @@ export function ContentTab({ snapshot, role, onError }: Props) {
         </h3>
         {ideas.length === 0 ? <p className="text-sm text-muted">Belum ada.</p> : null}
         {ideas.map((item) => (
-          <ContentCard key={item.id} item={item} canDecide={isOwner} onError={onError} />
+          <ContentCard key={item.id} item={item} canDecide={isOwner} onError={onError} snapshot={snapshot} />
         ))}
       </section>
 
@@ -93,7 +94,7 @@ export function ContentTab({ snapshot, role, onError }: Props) {
         </h3>
         {waiting.length === 0 ? <p className="text-sm text-muted">Belum ada.</p> : null}
         {waiting.map((item) => (
-          <ContentCard key={item.id} item={item} canDecide={isOwner} onError={onError} />
+          <ContentCard key={item.id} item={item} canDecide={isOwner} onError={onError} snapshot={snapshot} />
         ))}
       </section>
 
@@ -103,7 +104,7 @@ export function ContentTab({ snapshot, role, onError }: Props) {
             Disetujui, menunggu tayang ({upcoming.length})
           </h3>
           {upcoming.map((item) => (
-            <ContentCard key={item.id} item={item} canDecide={isOwner} onError={onError} />
+            <ContentCard key={item.id} item={item} canDecide={isOwner} onError={onError} snapshot={snapshot} />
           ))}
         </section>
       ) : null}
@@ -114,7 +115,7 @@ export function ContentTab({ snapshot, role, onError }: Props) {
             Perlu perhatian ({attention.length})
           </h3>
           {attention.map((item) => (
-            <ContentCard key={item.id} item={item} canDecide={isOwner} onError={onError} />
+            <ContentCard key={item.id} item={item} canDecide={isOwner} onError={onError} snapshot={snapshot} />
           ))}
         </section>
       ) : null}
@@ -134,17 +135,19 @@ export function ContentTab({ snapshot, role, onError }: Props) {
               </summary>
               <ul className="mt-1 grid gap-1">
                 {column.map((item) => (
-                  <li
-                    key={item.id}
-                    data-testid="content-row"
-                    data-status={item.status}
-                    className="flex items-center justify-between gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5 text-sm"
-                  >
-                    <span className="min-w-0 truncate">{item.title}</span>
-                    <span className="shrink-0 text-xs text-muted">
-                      {item.locked_by ? 'sedang dikerjakan · ' : ''}
-                      {formatTimeWib(item.updated_at)}
-                    </span>
+                  <li key={item.id} data-testid="content-row" data-status={item.status}>
+                    <details className="rounded-lg bg-surface-2 px-2.5 py-1.5 text-sm">
+                      <summary className="flex cursor-pointer items-center justify-between gap-2">
+                        <span className="min-w-0 truncate">{item.title}</span>
+                        <span className="shrink-0 text-xs text-muted">
+                          {item.locked_by
+                            ? `${agentName(snapshot, item.locked_by)} sedang mengerjakan · `
+                            : ''}
+                          {formatTimeWib(item.updated_at)}
+                        </span>
+                      </summary>
+                      <ContentTimeline snapshot={snapshot} contentId={item.id} />
+                    </details>
                   </li>
                 ))}
               </ul>
@@ -288,11 +291,53 @@ function NewIdeaForm({
   );
 }
 
+function agentName(snapshot: OfficeSnapshot, id: string): string {
+  return snapshot.agents.find((a) => a.id === id)?.name ?? id;
+}
+
+const EVENT_LABELS: Record<ContentEventType, string> = {
+  claimed: 'mulai',
+  progress: 'proses',
+  handoff: 'serah ke tahap berikut',
+  transition: 'pindah tahap',
+  error: 'gagal',
+  approved: 'disetujui',
+  revision: 'revisi',
+  rejected: 'ditolak',
+  posted: 'tayang',
+  would_post: 'simulasi tayang',
+  notified: 'notifikasi terkirim',
+};
+
+/** Who did what on one content item, newest first, from content_events. */
+function ContentTimeline({ snapshot, contentId }: { snapshot: OfficeSnapshot; contentId: string }) {
+  const events = snapshot.contentEvents.filter((e) => e.content_id === contentId);
+  if (events.length === 0) {
+    return <p className="mt-1 text-xs text-muted">Belum ada catatan proses.</p>;
+  }
+  return (
+    <ol className="mt-2 grid gap-1 border-l border-line pl-2 text-xs" data-testid="content-timeline">
+      {events.map((e) => (
+        <li key={String(e.id)} className={e.type === 'error' ? 'text-warn' : undefined}>
+          <span className="text-muted">{formatTimeWib(e.created_at)}</span> ·{' '}
+          <span className="font-semibold">
+            {e.agent_id ? agentName(snapshot, e.agent_id) : e.actor}
+          </span>{' '}
+          <span className="text-muted">({EVENT_LABELS[e.type]})</span>
+          {e.message ? `: ${e.message}` : ''}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function ContentCard({
   item,
   canDecide,
   onError,
+  snapshot,
 }: {
+  snapshot: OfficeSnapshot;
   item: ContentItemRow;
   canDecide: boolean;
   onError(message: string): void;
@@ -493,6 +538,10 @@ function ContentCard({
           </ol>
         </details>
       ) : null}
+      <details className="text-xs">
+        <summary className="cursor-pointer text-muted">Proses dan siapa yang mengerjakan</summary>
+        <ContentTimeline snapshot={snapshot} contentId={item.id} />
+      </details>
       {!canDecide && gate ? (
         <p className="text-xs text-muted">Hanya Owner yang bisa memutuskan.</p>
       ) : null}
