@@ -16,6 +16,7 @@ import {
   type ChatTool,
   type ChatTurnParam,
 } from '@/lib/chat/model';
+import { buildAgentStatusReply } from '@/lib/chat/status';
 import { readServerEnv } from '@/lib/server-env';
 import { getAdminSupabase } from '@/lib/supabase/admin';
 
@@ -137,10 +138,32 @@ export async function POST(request: Request): Promise<Response> {
   try {
     model = createChatModel(env);
   } catch (error) {
-    return jsonError(
-      503,
-      error instanceof ChatConfigError ? error.message : 'Model chat tidak tersedia.',
-    );
+    if (!(error instanceof ChatConfigError) || env.LLM_MODE === 'scripted')
+      return jsonError(
+        503,
+        error instanceof ChatConfigError ? error.message : 'Model chat tidak tersedia.',
+      );
+    // No model key on the web server: answer with a progress report built from office data.
+    const reply = await buildAgentStatusReply(admin, viewer.orgId, agent.data);
+    await admin.from('chat_messages').insert([
+      {
+        org_id: viewer.orgId,
+        agent_id: agentId,
+        user_id: viewer.userId,
+        role: 'user',
+        content: message,
+      },
+      {
+        org_id: viewer.orgId,
+        agent_id: agentId,
+        user_id: viewer.userId,
+        role: 'assistant',
+        content: reply,
+      },
+    ]);
+    return new Response(reply, {
+      headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+    });
   }
 
   const { data: historyData } = await admin
