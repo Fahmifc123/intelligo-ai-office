@@ -153,14 +153,8 @@ describe.skipIf(!hasTestDatabase)(
       mock.calls.length = 0;
       const id = await insertAwaiting('Promo WhatsApp');
       expect(await openApprovalChannels(waDeps(), TEST_ORG_ID, id)).toEqual(['ui', 'whatsapp']);
-      // The decision text first, then one attachment per designed slide.
-      expect(mock.calls.map((c) => c.workflow)).toEqual([
-        'fonnte:send',
-        'fonnte:send',
-        'fonnte:send',
-      ]);
-      const images = mock.calls.slice(1).map((c) => (c.body as { url?: string }).url);
-      expect(images.every((u) => typeof u === 'string' && u.startsWith('http'))).toBe(true);
+      // One message only: the preview is a link inside it, never a stream of attachments.
+      expect(mock.calls.map((c) => c.workflow)).toEqual(['fonnte:send']);
       const sent = mock.calls[0]?.body as { target: string; message: string; authorized: boolean };
       expect(sent.target).toBe('6281234569950');
       expect(sent.authorized).toBe(true);

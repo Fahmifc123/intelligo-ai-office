@@ -16,7 +16,7 @@ import { openUiApproval } from './approval';
 import { sendApprovalEmail, sendReminderEmail, type EmailConfig } from './notify/email';
 import { sendTelegramApproval, TelegramClient } from './notify/telegram';
 import { FonnteClient, sendWhatsappApproval } from './notify/whatsapp';
-import { renderBriefPreview } from './design/preview';
+import { renderBriefPreview, uploadSheet } from './design/preview';
 import type { MediaStore } from '../media/store';
 import { loadContent, logContentEvent } from './store';
 
@@ -28,22 +28,27 @@ export interface ChannelDeps {
   contentMedia?: MediaStore;
 }
 
-/** Images for the WhatsApp approval: a draft from the brief, or the designed slides. */
-async function approvalImages(
+/** Link to one preview image for the WhatsApp approval: draft pages from the brief, or the final slides. */
+async function approvalPreview(
   deps: ChannelDeps,
   item: ContentItemRow,
   stage: ApprovalStage,
-): Promise<string[]> {
-  if (stage === 'final') return item.asset_urls;
-  if (!deps.contentMedia) return [];
+): Promise<string | undefined> {
+  if (!deps.contentMedia) return undefined;
+  const media = deps.contentMedia;
   try {
-    return await renderBriefPreview(deps.db, deps.contentMedia, item);
+    if (stage === 'brief') {
+      return await renderBriefPreview(deps.db, media, item);
+    }
+    if (item.asset_urls.length === 0) return undefined;
+    const pages = await Promise.all(item.asset_urls.map((u) => media.read(u)));
+    return await uploadSheet(media, item, 'final', pages);
   } catch (error) {
     deps.log.warn(
       { contentId: item.id, err: error instanceof Error ? error.message : String(error) },
-      'draf pratinjau gagal dibuat',
+      'gambar pratinjau gagal dibuat',
     );
-    return [];
+    return undefined;
   }
 }
 
@@ -194,7 +199,7 @@ export async function openApprovalChannels(
         link,
         code,
         stage,
-        await approvalImages(deps, item, stage),
+        await approvalPreview(deps, item, stage),
       );
       opened.push('whatsapp');
     } catch (error) {

@@ -5,7 +5,7 @@ import type { Queryable } from '../src/lib/db';
 import type { MediaStore } from '../src/media/store';
 
 describe('brief preview', () => {
-  it('renders one draft page per brief slide plus cover and CTA, without model calls', async () => {
+  it('renders all draft pages into one image, without model calls', async () => {
     const uploads: Array<{ path: string; size: number }> = [];
     const media: MediaStore = {
       async upload(path, bytes) {
@@ -36,9 +36,10 @@ describe('brief preview', () => {
         cta: 'Ikuti kelas SQL kami.',
       },
     } as unknown as ContentItemRow;
-    const urls = await renderBriefPreview(db, media, item);
-    expect(urls.length).toBeGreaterThanOrEqual(3);
-    expect(urls.every((u) => u.includes('/preview-'))).toBe(true);
-    expect(uploads.every((u) => u.size > 10_000)).toBe(true);
+    const url = await renderBriefPreview(db, media, item);
+    // One contact sheet with every page, not one upload per page.
+    expect(uploads).toHaveLength(1);
+    expect(url).toContain('/preview-sheet-');
+    expect(uploads[0]?.size).toBeGreaterThan(20_000);
   }, 60_000);
 });
