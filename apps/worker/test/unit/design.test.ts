@@ -64,6 +64,18 @@ describe('buildDesign', () => {
     }
   });
 
+  it('turns a poster with several points into slides so no point is lost', () => {
+    const many = {
+      ...brief,
+      slides: [
+        { heading: 'Satu', body: 'a' },
+        { heading: 'Dua', body: 'b' },
+        { heading: 'Tiga', body: 'c' },
+      ],
+    };
+    expect(buildDesign('Tips', many, undefined, 'poster').slides).toHaveLength(5);
+  });
+
   it('makes a single slide for a poster', () => {
     expect(buildDesign('Promo', brief, cls, 'poster').slides).toHaveLength(1);
   });

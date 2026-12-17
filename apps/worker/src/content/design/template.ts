@@ -104,7 +104,8 @@ export function buildDesign(
     eyebrow: 'DAFTAR SEKARANG',
     mascot: null,
   };
-  if (format === 'poster') {
+  // A poster is one image; a brief with several points needs a carousel or the points are lost.
+  if (format === 'poster' && brief.slides.length < 2) {
     return {
       width: SLIDE_WIDTH,
       height: SLIDE_HEIGHT,

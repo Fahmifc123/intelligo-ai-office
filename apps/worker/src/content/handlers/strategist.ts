@@ -120,9 +120,11 @@ export function strategistHandler(deps: LlmStageDeps): StageHandler {
       const classId = classes.some((c) => c.id === (item.class_id ?? out.class_id))
         ? (item.class_id ?? out.class_id)
         : null;
+      // Several points in the brief are designed as slides, so label the item a carousel.
+      const format = out.brief.slides.length >= 2 ? 'carousel' : out.format;
       return {
         to: 'awaiting_brief_approval',
-        patch: { brief: out.brief, pillar: out.pillar, format: out.format, class_id: classId },
+        patch: { brief: out.brief, pillar: out.pillar, format, class_id: classId },
         summary: `Brief menunggu persetujuan: ${item.title}`,
       };
     },

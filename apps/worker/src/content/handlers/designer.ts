@@ -106,7 +106,13 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
       }
       return {
         to: 'designed',
-        patch: { asset_urls: urls, design: { ...design, variants } },
+        patch: {
+          asset_urls: urls,
+          design: { ...design, variants },
+          ...(item.format === 'poster' && design.slides.length > 1
+            ? { format: 'carousel' as const }
+            : {}),
+        },
         summary: `${urls.length} slide selesai (feed, square, story)`,
       };
     },
