@@ -1,4 +1,4 @@
-import type { ApprovalStage } from '@intelligo/shared';
+import type { ApprovalStage, ContentItemRow } from '@intelligo/shared';
 import type { WorkerEnv } from '@intelligo/shared/env';
 import {
   APPROVAL_TTL_MS,
@@ -16,12 +16,35 @@ import { openUiApproval } from './approval';
 import { sendApprovalEmail, sendReminderEmail, type EmailConfig } from './notify/email';
 import { sendTelegramApproval, TelegramClient } from './notify/telegram';
 import { FonnteClient, sendWhatsappApproval } from './notify/whatsapp';
+import { renderBriefPreview } from './design/preview';
+import type { MediaStore } from '../media/store';
 import { loadContent, logContentEvent } from './store';
 
 export interface ChannelDeps {
   db: Db;
   log: Logger;
   env: WorkerEnv;
+  /** Content assets bucket; when set, WhatsApp gets slide images as attachments. */
+  contentMedia?: MediaStore;
+}
+
+/** Images for the WhatsApp approval: a draft from the brief, or the designed slides. */
+async function approvalImages(
+  deps: ChannelDeps,
+  item: ContentItemRow,
+  stage: ApprovalStage,
+): Promise<string[]> {
+  if (stage === 'final') return item.asset_urls;
+  if (!deps.contentMedia) return [];
+  try {
+    return await renderBriefPreview(deps.db, deps.contentMedia, item);
+  } catch (error) {
+    deps.log.warn(
+      { contentId: item.id, err: error instanceof Error ? error.message : String(error) },
+      'draf pratinjau gagal dibuat',
+    );
+    return [];
+  }
 }
 
 export function telegramClient(env: WorkerEnv): TelegramClient | undefined {
@@ -165,7 +188,14 @@ export async function openApprovalChannels(
     const site = (env.PUBLIC_SITE_URL ?? '').replace(/\/+$/, '');
     const link = token ? `${site}/approval/${token}` : `${site}/`;
     try {
-      await sendWhatsappApproval(whatsapp, item, link, code, stage);
+      await sendWhatsappApproval(
+        whatsapp,
+        item,
+        link,
+        code,
+        stage,
+        await approvalImages(deps, item, stage),
+      );
       opened.push('whatsapp');
     } catch (error) {
       await db.query(`update public.approvals set closed_at = now() where id = $1`, [
