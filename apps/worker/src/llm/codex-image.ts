@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import sharp from 'sharp';
 import { QuotaExceededError } from './claude-cli';
@@ -17,7 +17,9 @@ const QUOTA = /usage limit|rate limit|quota|too many requests|limit reached/i;
 const AUTH = /not logged in|login required|unauthorized|please (run|log)|authentication/i;
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 
-function newestImage(dir: string): string | undefined {
+/** Newest image under `dir` (up to 3 levels deep), optionally only files written after `since`. */
+export function newestImage(dir: string, since = 0): string | undefined {
+  if (!existsSync(dir)) return undefined;
   let best: { file: string; time: number } | undefined;
   const walk = (current: string, depth: number): void => {
     for (const name of readdirSync(current)) {
@@ -25,12 +27,22 @@ function newestImage(dir: string): string | undefined {
       const stat = statSync(file);
       if (stat.isDirectory() && depth < 3) walk(file, depth + 1);
       else if (stat.isFile() && IMAGE_EXT.has(extname(name).toLowerCase())) {
+        if (stat.mtimeMs < since) continue;
         if (!best || stat.mtimeMs > best.time) best = { file, time: stat.mtimeMs };
       }
     }
   };
   walk(dir, 0);
   return best?.file;
+}
+
+/**
+ * Where `$imagegen` keeps its originals. Codex copies the result into the work folder with a
+ * shell command, which fails where its sandbox (bubblewrap) is blocked, e.g. Ubuntu 24.04 with
+ * restricted user namespaces; the original is still here.
+ */
+export function codexImagesDir(env: Record<string, string | undefined>): string {
+  return join(env.CODEX_HOME || join(env.HOME || homedir(), '.codex'), 'generated_images');
 }
 
 /**
@@ -45,6 +57,8 @@ export class CodexImageClient implements ImageClient {
 
   async generate(request: ImageRequest): Promise<GeneratedImage> {
     const dir = mkdtempSync(join(tmpdir(), 'intelligo-codex-'));
+    const startedAt = Date.now() - 1000;
+    const env = { ...process.env, ...this.options.env };
     const prompt = [
       'Gunakan $imagegen untuk membuat SATU gambar ilustrasi, lalu simpan sebagai file',
       '`ilustrasi.png` di folder kerja saat ini. Jangan membuat file lain dan jangan menjalankan',
@@ -59,7 +73,7 @@ export class CodexImageClient implements ImageClient {
           ['exec', '--skip-git-repo-check', '--sandbox', 'workspace-write', '-C', dir, '-'],
           {
             cwd: dir,
-            env: { ...process.env, ...this.options.env },
+            env,
             stdio: ['pipe', 'pipe', 'pipe'],
           },
         );
@@ -83,7 +97,8 @@ export class CodexImageClient implements ImageClient {
         });
         child.stdin.end(prompt);
       });
-      const file = newestImage(dir);
+      // Runs are sequential per worker, so the newest original since the start is this run's.
+      const file = newestImage(dir) ?? newestImage(codexImagesDir(env), startedAt);
       if (!file) {
         if (QUOTA.test(out.text))
           throw new QuotaExceededError(`Kuota Codex habis: ${out.text.trim().slice(-200)}`);
