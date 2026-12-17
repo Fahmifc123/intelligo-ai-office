@@ -102,7 +102,11 @@ export function ChatPanel({ agent, role }: { agent: AgentSummary; role: MemberRo
         <Avatar name={agent.name} color={agent.appearance.shirt} />
         <div>
           <p className="text-sm font-semibold">{agent.name}</p>
-          <p className="text-xs text-muted">{agent.role}</p>
+          <p className="text-xs text-muted">
+            {agent.id === 'manager'
+              ? `${agent.role}. Tanya progres seluruh tim di sini.`
+              : agent.role}
+          </p>
         </div>
       </header>
       <ol
@@ -113,7 +117,11 @@ export function ChatPanel({ agent, role }: { agent: AgentSummary; role: MemberRo
       >
         {loading ? <li className="text-sm text-muted">Memuat riwayat...</li> : null}
         {!loading && lines.length === 0 ? (
-          <li className="text-sm text-muted">Belum ada chat. Tanyakan sesuatu ke {agent.name}.</li>
+          <li className="text-sm text-muted">
+            {agent.id === 'manager'
+              ? `Contoh: "tim lagi ngapain sekarang?" atau "konten mana yang macet?"`
+              : `Belum ada chat. Tanyakan sesuatu ke ${agent.name}.`}
+          </li>
         ) : null}
         {lines.map((line) => (
           <li

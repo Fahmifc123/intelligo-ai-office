@@ -25,6 +25,63 @@ function wib(date: Date): string {
   }).format(date);
 }
 
+/** Whole office for the manager: every agent's state, pipeline counts, recent work. */
+async function teamReport(deps: JobDeps, orgId: string): Promise<string> {
+  const [states, pipeline, events, tasks] = await Promise.all([
+    deps.db.query<{ name: string; role: string; activity: string; status_text: string }>(
+      `select a.name, a.role, coalesce(s.activity::text, 'idle') as activity, coalesce(s.status_text, '') as status_text
+         from public.agents a left join public.agent_states s on s.agent_id = a.id
+        where a.org_id = $1 and a.enabled order by a.name`,
+      [orgId],
+    ),
+    deps.db.query<{ status: string; n: string; titles: string }>(
+      `select status::text, count(*)::text as n, string_agg(title, '; ' order by updated_at desc) as titles
+         from public.content_items where org_id = $1 and status not in ('posted', 'rejected')
+        group by status order by status`,
+      [orgId],
+    ),
+    deps.db.query<{
+      who: string;
+      type: string;
+      message: string | null;
+      created_at: Date;
+      title: string | null;
+    }>(
+      `select coalesce(a.name, e.actor) as who, e.type, e.message, e.created_at, c.title
+         from public.content_events e
+         left join public.agents a on a.id = e.agent_id
+         left join public.content_items c on c.id = e.content_id
+        where e.org_id = $1 order by e.id desc limit 12`,
+      [orgId],
+    ),
+    deps.db.query<{ title: string; status: string; who: string | null }>(
+      `select t.title, t.status::text, a.name as who from public.tasks t
+         left join public.agents a on a.id = t.assignee_id
+        where t.org_id = $1 and t.status::text not in ('done', 'failed', 'cancelled')
+        order by t.created_at desc limit 8`,
+      [orgId],
+    ),
+  ]);
+  const lines = ['Status semua agen:'];
+  for (const s of states.rows)
+    lines.push(
+      `- ${s.name} (${s.role}): ${s.activity}${s.status_text ? `, ${s.status_text}` : ''}`,
+    );
+  lines.push('Konten per tahap (belum tayang):');
+  if (pipeline.rows.length === 0) lines.push('- (kosong)');
+  for (const p of pipeline.rows) lines.push(`- ${p.status}: ${p.n} (${p.titles.slice(0, 300)})`);
+  lines.push('Kejadian konten terbaru:');
+  for (const e of events.rows)
+    lines.push(
+      `- ${wib(e.created_at)} ${e.who} ${e.type}: ${e.title ?? 'konten'}${e.message ? `, ${e.message}` : ''}`,
+    );
+  lines.push('Tugas yang masih berjalan:');
+  if (tasks.rows.length === 0) lines.push('- (tidak ada)');
+  for (const t of tasks.rows)
+    lines.push(`- ${t.title} [${t.status}]${t.who ? ` oleh ${t.who}` : ''}`);
+  return lines.join('\n');
+}
+
 /** What this agent is doing now and did recently, so "sudah sampai mana" has real answers. */
 async function workReport(deps: JobDeps, orgId: string, agentId: string): Promise<string> {
   const [state, events, tasks] = await Promise.all([
@@ -111,7 +168,9 @@ export async function answerChat(deps: JobDeps, messageId: string): Promise<void
       '',
       'Kamu tidak punya tool di chat ini. Dokumen relevan sudah ada di konteks perusahaan di atas.',
       'Jika ditanya progres atau pekerjaanmu, jawab dari catatan kerja berikut (data asli kantor, jangan mengarang):',
-      await workReport(deps, msg.org_id, msg.agent_id),
+      msg.agent_id === 'manager'
+        ? `${await teamReport(deps, msg.org_id)}\n\nCatatan kerjamu sendiri:\n${await workReport(deps, msg.org_id, msg.agent_id)}`
+        : await workReport(deps, msg.org_id, msg.agent_id),
       '',
       'Balas dalam JSON {"reply": "..."}.',
     ].join('\n');

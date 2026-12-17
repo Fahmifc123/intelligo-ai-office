@@ -93,6 +93,9 @@ interface ViewProps {
   renderChat: (agent: AgentSummary, snapshot: OfficeSnapshot) => ReactNode;
 }
 
+/** The manager answers team-wide progress questions ("chat semua"). */
+const TEAM_CHAT_AGENT = 'manager';
+
 function OfficeView({ store, realtime, viewer, banner, onRefresh, renderChat }: ViewProps) {
   const snapshot = useOfficeSnapshot(store);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -104,7 +107,10 @@ function OfficeView({ store, realtime, viewer, banner, onRefresh, renderChat }: 
     setSelectedId(id);
     setTab('chat');
   }, []);
-  const selectedAgent = snapshot.agents.find((a) => a.id === selectedId);
+  // Without a selection the chat goes to the manager, who reports on the whole team.
+  const selectedAgent =
+    snapshot.agents.find((a) => a.id === selectedId) ??
+    snapshot.agents.find((a) => a.id === TEAM_CHAT_AGENT);
 
   return (
     <div className="grid min-h-full grid-rows-[auto_1fr] gap-3 px-4 py-3 lg:h-full">
