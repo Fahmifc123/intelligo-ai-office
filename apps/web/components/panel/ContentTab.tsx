@@ -19,6 +19,7 @@ import {
   rescheduleContent,
   retryContent,
 } from '@/app/actions/content';
+import { SlideActions } from './SlidePreview';
 import { formatDateTimeWib, formatTimeWib } from '@/lib/format';
 import type { ContentItemRow, OfficeSnapshot } from '@/lib/office/types';
 
@@ -84,7 +85,13 @@ export function ContentTab({ snapshot, role, onError }: Props) {
         </h3>
         {ideas.length === 0 ? <p className="text-sm text-muted">Belum ada.</p> : null}
         {ideas.map((item) => (
-          <ContentCard key={item.id} item={item} canDecide={isOwner} onError={onError} snapshot={snapshot} />
+          <ContentCard
+            key={item.id}
+            item={item}
+            canDecide={isOwner}
+            onError={onError}
+            snapshot={snapshot}
+          />
         ))}
       </section>
 
@@ -94,7 +101,13 @@ export function ContentTab({ snapshot, role, onError }: Props) {
         </h3>
         {waiting.length === 0 ? <p className="text-sm text-muted">Belum ada.</p> : null}
         {waiting.map((item) => (
-          <ContentCard key={item.id} item={item} canDecide={isOwner} onError={onError} snapshot={snapshot} />
+          <ContentCard
+            key={item.id}
+            item={item}
+            canDecide={isOwner}
+            onError={onError}
+            snapshot={snapshot}
+          />
         ))}
       </section>
 
@@ -104,7 +117,13 @@ export function ContentTab({ snapshot, role, onError }: Props) {
             Disetujui, menunggu tayang ({upcoming.length})
           </h3>
           {upcoming.map((item) => (
-            <ContentCard key={item.id} item={item} canDecide={isOwner} onError={onError} snapshot={snapshot} />
+            <ContentCard
+              key={item.id}
+              item={item}
+              canDecide={isOwner}
+              onError={onError}
+              snapshot={snapshot}
+            />
           ))}
         </section>
       ) : null}
@@ -115,7 +134,13 @@ export function ContentTab({ snapshot, role, onError }: Props) {
             Perlu perhatian ({attention.length})
           </h3>
           {attention.map((item) => (
-            <ContentCard key={item.id} item={item} canDecide={isOwner} onError={onError} snapshot={snapshot} />
+            <ContentCard
+              key={item.id}
+              item={item}
+              canDecide={isOwner}
+              onError={onError}
+              snapshot={snapshot}
+            />
           ))}
         </section>
       ) : null}
@@ -316,7 +341,10 @@ function ContentTimeline({ snapshot, contentId }: { snapshot: OfficeSnapshot; co
     return <p className="mt-1 text-xs text-muted">Belum ada catatan proses.</p>;
   }
   return (
-    <ol className="mt-2 grid gap-1 border-l border-line pl-2 text-xs" data-testid="content-timeline">
+    <ol
+      className="mt-2 grid gap-1 border-l border-line pl-2 text-xs"
+      data-testid="content-timeline"
+    >
       {events.map((e) => (
         <li key={String(e.id)} className={e.type === 'error' ? 'text-warn' : undefined}>
           <span className="text-muted">{formatTimeWib(e.created_at)}</span> ·{' '}
@@ -410,6 +438,9 @@ function ContentCard({
             </li>
           ))}
         </ol>
+      ) : null}
+      {item.asset_urls.length > 0 ? (
+        <SlideActions title={item.title} urls={item.asset_urls} onError={onError} />
       ) : null}
       {item.caption ? (
         <p className="line-clamp-6 text-sm whitespace-pre-wrap">{item.caption}</p>
