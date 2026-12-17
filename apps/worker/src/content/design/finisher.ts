@@ -27,7 +27,7 @@ function luminance(hex: string): number {
 
 /**
  * Picks the official logo variant for a background: white on orange (never navy text on
- * orange), full color on light pages, the orange-accent dark version on navy.
+ * orange), full color on light pages, and full white on dark navy (brand rule).
  */
 export function logoFile(background: string, dir = BRAND_DIR): string {
   const hex = background.replace('#', '').toUpperCase();
@@ -39,7 +39,7 @@ export function logoFile(background: string, dir = BRAND_DIR): string {
     return existsSync(file) ? file : resolve(dir, fallback);
   };
   if (orange) return pick('horizontal-white', 'logo-dark-bg.png');
-  if (luminance(background) < 0.5) return resolve(dir, 'logo-dark-bg.png');
+  if (luminance(background) < 0.5) return pick('horizontal-white', 'logo-dark-bg.png');
   return pick('horizontal-color', 'logo-light-bg.png');
 }
 

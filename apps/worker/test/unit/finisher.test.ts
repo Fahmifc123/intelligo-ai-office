@@ -41,7 +41,8 @@ describe('finisher', () => {
     const before = await sharp(await sharp(slide).extract(region).toBuffer()).stats();
     const after = await sharp(await sharp(out.feed).extract(region).toBuffer()).stats();
     expect(after.channels[0]?.max).toBeGreaterThan((before.channels[0]?.max ?? 0) + 50);
-    expect(logoFile(BRAND.navy)).toMatch(/logo-dark-bg\.png$/);
+    // Dark navy pages always get the full white logo.
+    expect(logoFile(BRAND.navy)).toMatch(/logos\/horizontal-white\.png$/);
     expect(logoFile('#ffffff')).toMatch(/logos\/horizontal-color\.png$/);
     expect(logoFile(BRAND.orange)).toMatch(/logos\/horizontal-white\.png$/);
   });

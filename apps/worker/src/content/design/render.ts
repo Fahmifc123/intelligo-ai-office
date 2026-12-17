@@ -198,6 +198,47 @@ function textFirstElement(spec: SlideSpec, index: number, total: number): ReactE
   );
 }
 
+/** Three short orange strokes beside the heading, as on the feed. */
+function sparkle(): ReactElement {
+  const stroke = (rotate: number, top: number, right: number) =>
+    el('div', {
+      position: 'absolute',
+      top,
+      right,
+      width: 46,
+      height: 9,
+      borderRadius: 5,
+      backgroundColor: BRAND.orange,
+      transform: `rotate(${rotate}deg)`,
+    });
+  return el('div', { position: 'absolute', top: -34, right: 0, width: 120, height: 90 }, [
+    stroke(-60, 6, 70),
+    stroke(-30, 22, 30),
+    stroke(0, 54, 6),
+  ]);
+}
+
+/** Full-width orange button with the link, closing the carousel like the feed's CTA. */
+function ctaBar(link: string): ReactElement {
+  return el(
+    'div',
+    {
+      width: INNER,
+      marginTop: 18,
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      backgroundColor: BRAND.orange,
+      color: BRAND.white,
+      borderRadius: 999,
+      padding: '22px 40px',
+      boxSizing: 'border-box',
+      fontSize: 38,
+      fontWeight: 800,
+    },
+    [el('div', {}, link.replace(/^https?:\/\//, '')), el('div', { fontSize: 44 }, '->')],
+  );
+}
+
 function slideElement(
   spec: SlideSpec,
   index: number,
@@ -208,6 +249,8 @@ function slideElement(
   if (spec.layout === 'text_first') return textFirstElement(spec, index, total);
   const mascot = mascotDataUri(spec.mascot);
   const lightPage = luminance(spec.background) > 0.6;
+  // The class link (if any) becomes the orange call-to-action bar on the closing slide.
+  const ctaLink = spec.facts.find((fact) => /intelligo\.id|https?:\/\//i.test(fact));
   const big = spec.kind !== 'content';
   const { lead, highlight } = splitHighlight(spec.heading);
   const headingSize = big ? 84 : 72;
@@ -238,7 +281,10 @@ function slideElement(
       // Dark pages keep the feed's blue gradient; light pages stay plain white.
       ...(lightPage
         ? {}
-        : { backgroundImage: `linear-gradient(160deg, ${BRAND.blue} 0%, ${spec.background} 70%)` }),
+        : {
+            // Feed style: navy gradient with an orange glow rising from the bottom-right corner.
+            backgroundImage: `radial-gradient(circle at 100% 100%, rgba(255,84,0,0.55) 0%, rgba(255,84,0,0.18) 22%, rgba(255,84,0,0) 42%), linear-gradient(160deg, ${BRAND.blue} 0%, ${spec.background} 62%)`,
+          }),
       color: spec.text,
       fontFamily: 'Inter',
       padding: PAD,
@@ -287,8 +333,10 @@ function slideElement(
           fontStyle: 'italic',
           fontSize: headingSize,
           lineHeight: 1.08,
+          position: 'relative',
         },
         [
+          lightPage ? el('div', {}) : sparkle(),
           lead ? el('div', { flexWrap: 'wrap', width: INNER }, lead) : el('div', {}),
           pill(highlight, headingSize, { marginTop: 12, maxWidth: INNER, flexWrap: 'wrap' }),
         ],
@@ -331,7 +379,10 @@ function slideElement(
           fontWeight: 600,
         },
         [
-          ...spec.facts.map((fact) => el('div', { color: spec.text }, fact)),
+          ...spec.facts
+            .filter((fact) => !(spec.kind === 'cta' && fact === ctaLink))
+            .map((fact) => el('div', { color: spec.text }, fact)),
+          spec.kind === 'cta' && !lightPage ? ctaBar(ctaLink ?? 'intelligo.id') : el('div', {}),
           el(
             'div',
             {
