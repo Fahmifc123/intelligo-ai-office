@@ -48,10 +48,12 @@ export function resolveSpotTarget(activity: AgentActivity, targetSpot: string | 
 
 /** Ambient status lines used by idle-tick and office modes. */
 export const AMBIENT_LINES = {
-  break: ['Ngopi dulu', 'Isi ulang air minum', 'Ngemil sebentar'],
-  wander: ['Jalan-jalan bentar', 'Dengerin musik', 'Stretching'],
+  break: ['Ngopi dulu', 'Isi ulang air minum', 'Ngemil sebentar', 'Main game sebentar'],
+  wander: ['Jalan-jalan bentar', 'Dengerin musik', 'Stretching', 'Main game sebentar', 'Scroll HP'],
   lunch: ['Makan siang', 'Ngopi dulu', 'Ngobrol santai'],
   meeting: ['Rapat mingguan'],
+  /** Free agents at their desk: real work only shows when a task or content stage runs. */
+  desk: ['Menunggu tugas', 'Main game sebentar', 'Dengerin musik', 'Scroll HP', 'Ngopi di meja'],
   backToDesk: 'Balik ke meja',
 } as const;
 

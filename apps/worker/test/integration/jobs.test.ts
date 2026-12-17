@@ -224,7 +224,7 @@ describe.skipIf(!hasTestDatabase)('task jobs (database, fixture LLM)', () => {
     ]);
     const manager = await readAgentState(t.db, TEST_ORG_ID, 'manager');
     expect(manager).toMatchObject({
-      activity: 'working',
+      activity: 'idle',
       target_spot: 'desk',
       status_text: 'Balik ke meja',
     });

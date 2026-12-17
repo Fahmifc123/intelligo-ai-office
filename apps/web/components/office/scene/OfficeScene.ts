@@ -144,7 +144,7 @@ export class OfficeScene {
       const visible = Boolean(assignment) && state?.activity !== 'offline';
       sprite.visible = visible;
       if (!assignment) continue;
-      sprite.setActivity(state?.activity ?? 'working');
+      sprite.setActivity(state?.activity ?? 'working', state?.statusText ?? '');
       if (this.placed) sprite.moveTo(this.grid, assignment);
       else sprite.teleport(assignment);
     }

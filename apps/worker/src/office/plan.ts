@@ -1,5 +1,5 @@
 import { AMBIENT_LINES, type AgentActivity, type TargetSpot } from '@intelligo/shared';
-import { isFree, type RosterEntry } from './roster';
+import { isFree, isRealWork, type RosterEntry } from './roster';
 
 export type Rng = () => number;
 
@@ -21,8 +21,8 @@ const pick = <T>(items: readonly T[], rng: Rng): T => {
   return item;
 };
 
-const deskLine = (entry: RosterEntry, rng: Rng): string =>
-  entry.idle_lines.length > 0 ? pick(entry.idle_lines, rng) : AMBIENT_LINES.backToDesk;
+/** A free agent at the desk relaxes; it never pretends to work (owner decision). */
+const deskLine = (rng: Rng): string => pick(AMBIENT_LINES.desk, rng);
 
 /** Probability that an agent changes what it is doing on one 20 s tick. */
 export const IDLE_CHANGE_PROBABILITY = 0.35;
@@ -36,19 +36,20 @@ export function planIdleTick(
   roster: readonly RosterEntry[],
   mode: OfficeMode,
   rng: Rng,
+  now = Date.now(),
 ): PlannedChange[] {
   if (mode.meetingActive || mode.breakMode) return [];
   const changes: PlannedChange[] = [];
   for (const entry of roster) {
-    if (!isFree(entry)) continue;
+    if (!isFree(entry) || isRealWork(entry, now)) continue;
     if (rng() >= IDLE_CHANGE_PROBABILITY) continue;
 
-    const away = entry.activity !== 'working';
+    const away = entry.activity !== 'idle' || entry.target_spot !== 'desk';
     if (away) {
       changes.push({
         agentId: entry.agent_id,
-        activity: 'working',
-        statusText: deskLine(entry, rng),
+        activity: 'idle',
+        statusText: deskLine(rng),
         targetSpot: 'desk',
       });
       continue;
@@ -57,8 +58,8 @@ export function planIdleTick(
     if (roll < 0.6) {
       changes.push({
         agentId: entry.agent_id,
-        activity: 'working',
-        statusText: deskLine(entry, rng),
+        activity: 'idle',
+        statusText: deskLine(rng),
         targetSpot: 'desk',
       });
     } else if (roll < 0.8) {
@@ -99,6 +100,7 @@ export function planOfficeMode(
   mode: OfficeMode,
   rng: Rng,
   endingMode = false,
+  now = Date.now(),
 ): PlannedChange[] {
   const changes: PlannedChange[] = [];
   for (const entry of roster) {
@@ -116,13 +118,13 @@ export function planOfficeMode(
     if (entry.activity === 'offline' && entry.current_task_id === null) {
       changes.push({
         agentId: entry.agent_id,
-        activity: 'working',
-        statusText: deskLine(entry, rng),
+        activity: 'idle',
+        statusText: deskLine(rng),
         targetSpot: 'desk',
       });
       continue;
     }
-    if (!isFree(entry)) continue;
+    if (!isFree(entry) || isRealWork(entry, now)) continue;
 
     if (mode.meetingActive) {
       if (entry.activity !== 'meeting') {
@@ -145,8 +147,8 @@ export function planOfficeMode(
     } else if (endingMode && (entry.activity === 'meeting' || entry.activity === 'break')) {
       changes.push({
         agentId: entry.agent_id,
-        activity: 'working',
-        statusText: deskLine(entry, rng),
+        activity: 'idle',
+        statusText: deskLine(rng),
         targetSpot: 'desk',
       });
     }

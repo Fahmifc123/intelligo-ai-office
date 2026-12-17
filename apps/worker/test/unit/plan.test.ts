@@ -10,10 +10,11 @@ const entry = (overrides: Partial<RosterEntry> = {}): RosterEntry => ({
   is_manager: false,
   enabled: true,
   idle_lines: ['Draft artikel blog', 'Riset topik konten'],
-  activity: 'working',
-  status_text: 'Draft artikel blog',
+  activity: 'idle',
+  status_text: 'Menunggu tugas',
   current_task_id: null,
   target_spot: 'desk',
+  updated_at: null,
   ...overrides,
 });
 
@@ -24,13 +25,22 @@ describe('planIdleTick', () => {
     expect(planIdleTick([entry()], normal, sequenceRng([0.9]))).toEqual([]);
   });
 
-  it('keeps light work at the desk for rolls below 0.6', () => {
+  it('keeps free agents relaxing at the desk for rolls below 0.6, never "working"', () => {
     const [change] = planIdleTick([entry()], normal, sequenceRng([0.1, 0.5, 0.0]));
     expect(change).toMatchObject({
-      activity: 'working',
+      activity: 'idle',
       targetSpot: 'desk',
-      statusText: 'Draft artikel blog',
+      statusText: 'Menunggu tugas',
     });
+  });
+
+  it('leaves real work alone and releases a stale "working" row', () => {
+    const now = Date.parse('2026-12-17T03:00:00Z');
+    const fresh = entry({ activity: 'working', updated_at: new Date(now - 60_000) });
+    expect(planIdleTick([fresh], normal, sequenceRng([0]), now)).toEqual([]);
+    const stale = entry({ activity: 'working', updated_at: new Date(now - 20 * 60_000) });
+    const [change] = planIdleTick([stale], normal, sequenceRng([0.1, 0.0]), now);
+    expect(change).toMatchObject({ activity: 'idle', targetSpot: 'desk' });
   });
 
   it('sends agents to the pantry for rolls between 0.6 and 0.8', () => {
@@ -49,7 +59,7 @@ describe('planIdleTick', () => {
       normal,
       sequenceRng([0.1, 0.0]),
     );
-    expect(change).toMatchObject({ activity: 'working', targetSpot: 'desk' });
+    expect(change).toMatchObject({ activity: 'idle', targetSpot: 'desk' });
   });
 
   it('never touches busy, reviewing, or offline agents, or any agent during a mode', () => {
@@ -110,8 +120,8 @@ describe('planOfficeMode', () => {
       true,
     );
     expect(changes.map((c) => [c.agentId, c.activity, c.targetSpot])).toEqual([
-      ['writer', 'working', 'desk'],
-      ['cs', 'working', 'desk'],
+      ['writer', 'idle', 'desk'],
+      ['cs', 'idle', 'desk'],
     ]);
   });
 
@@ -123,7 +133,7 @@ describe('planOfficeMode', () => {
     );
     expect(changes.map((c) => [c.agentId, c.activity])).toEqual([
       ['writer', 'offline'],
-      ['cs', 'working'],
+      ['cs', 'idle'],
     ]);
   });
 });

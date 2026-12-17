@@ -25,10 +25,10 @@ describe.skipIf(!hasTestDatabase)('office modes and idle-tick (database)', () =>
     await t?.drop();
   });
 
-  it('seeds 16 agents working at their desks', async () => {
+  it('seeds 16 agents waiting at their desks', async () => {
     const states = await readAgentStates(t.db, TEST_ORG_ID);
     expect(states).toHaveLength(16);
-    expect(new Set(states.map((s) => s.activity))).toEqual(new Set(['working']));
+    expect(new Set(states.map((s) => s.activity))).toEqual(new Set(['idle']));
   });
 
   it('starts a meeting for free agents, writes events, and ends it after expiry', async () => {
@@ -60,7 +60,7 @@ describe.skipIf(!hasTestDatabase)('office modes and idle-tick (database)', () =>
     );
     expect(ended.mode.meetingUntil).toBeNull();
     const after = await readAgentStates(t.db, TEST_ORG_ID);
-    expect(after.every((s) => s.activity === 'working' && s.target_spot === 'desk')).toBe(true);
+    expect(after.every((s) => s.activity === 'idle' && s.target_spot === 'desk')).toBe(true);
     const settings = await t.db.query(
       'select meeting_until from public.settings where org_id = $1',
       [TEST_ORG_ID],
@@ -75,7 +75,7 @@ describe.skipIf(!hasTestDatabase)('office modes and idle-tick (database)', () =>
       [TEST_ORG_ID],
     );
     await t.db.query(
-      `update public.agent_states set current_task_id = '11111111-1111-4111-8111-111111111111', status_text = 'Mengerjakan: Caption'
+      `update public.agent_states set current_task_id = '11111111-1111-4111-8111-111111111111', activity = 'working', status_text = 'Mengerjakan: Caption'
         where agent_id = 'writer'`,
     );
     // Every roll 0.7: every free agent changes and heads to the pantry.
@@ -104,7 +104,7 @@ describe.skipIf(!hasTestDatabase)('office modes and idle-tick (database)', () =>
     await dispatcher.start();
     try {
       await t.db.query(
-        `update public.agent_states set activity = 'working', target_spot = 'desk' where agent_id <> 'writer'`,
+        `update public.agent_states set activity = 'idle', target_spot = 'desk' where agent_id <> 'writer'`,
       );
       await t.db.query(`update public.settings set break_mode = true where org_id = $1`, [
         TEST_ORG_ID,

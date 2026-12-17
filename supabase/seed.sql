@@ -568,22 +568,22 @@ on conflict (id) do update set
 
 insert into public.agent_states (agent_id, org_id, activity, status_text, current_task_id, target_spot)
 values
-  ('manager', '00000000-0000-0000-0000-000000000001'::uuid, 'working', 'Cek hasil sebelum dikirim', null, 'desk'),
-  ('cs', '00000000-0000-0000-0000-000000000001'::uuid, 'working', 'Balas chat calon peserta', null, 'desk'),
-  ('writer', '00000000-0000-0000-0000-000000000001'::uuid, 'working', 'Draft artikel blog', null, 'desk'),
-  ('socmed', '00000000-0000-0000-0000-000000000001'::uuid, 'working', 'Jadwalkan 14 posting', null, 'desk'),
-  ('leads', '00000000-0000-0000-0000-000000000001'::uuid, 'working', 'Skor leads: panas / dingin', null, 'desk'),
-  ('proposal', '00000000-0000-0000-0000-000000000001'::uuid, 'working', 'Susun proposal corporate', null, 'desk'),
-  ('billing', '00000000-0000-0000-0000-000000000001'::uuid, 'working', 'Tagih invoice jatuh tempo', null, 'desk'),
-  ('curriculum', '00000000-0000-0000-0000-000000000001'::uuid, 'working', 'Update silabus bootcamp', null, 'desk'),
-  ('analyst', '00000000-0000-0000-0000-000000000001'::uuid, 'working', 'Grafik omzet 3 bulan', null, 'desk'),
-  ('ads', '00000000-0000-0000-0000-000000000001'::uuid, 'working', 'Atur budget iklan Meta', null, 'desk'),
-  ('scheduler', '00000000-0000-0000-0000-000000000001'::uuid, 'working', 'Atur jadwal trainer', null, 'desk'),
-  ('success', '00000000-0000-0000-0000-000000000001'::uuid, 'working', 'Survei kepuasan alumni', null, 'desk'),
-  ('designer', '00000000-0000-0000-0000-000000000001'::uuid, 'working', 'Rapikan aset brand', null, 'desk'),
-  ('scout', '00000000-0000-0000-0000-000000000001'::uuid, 'working', 'Pantau tren YouTube', null, 'desk'),
-  ('qa', '00000000-0000-0000-0000-000000000001'::uuid, 'working', 'Cek ejaan caption', null, 'desk'),
-  ('publisher', '00000000-0000-0000-0000-000000000001'::uuid, 'working', 'Cek antrean tayang', null, 'desk')
+  ('manager', '00000000-0000-0000-0000-000000000001'::uuid, 'idle', 'Menunggu tugas', null, 'desk'),
+  ('cs', '00000000-0000-0000-0000-000000000001'::uuid, 'idle', 'Menunggu tugas', null, 'desk'),
+  ('writer', '00000000-0000-0000-0000-000000000001'::uuid, 'idle', 'Menunggu tugas', null, 'desk'),
+  ('socmed', '00000000-0000-0000-0000-000000000001'::uuid, 'idle', 'Menunggu tugas', null, 'desk'),
+  ('leads', '00000000-0000-0000-0000-000000000001'::uuid, 'idle', 'Menunggu tugas', null, 'desk'),
+  ('proposal', '00000000-0000-0000-0000-000000000001'::uuid, 'idle', 'Menunggu tugas', null, 'desk'),
+  ('billing', '00000000-0000-0000-0000-000000000001'::uuid, 'idle', 'Menunggu tugas', null, 'desk'),
+  ('curriculum', '00000000-0000-0000-0000-000000000001'::uuid, 'idle', 'Menunggu tugas', null, 'desk'),
+  ('analyst', '00000000-0000-0000-0000-000000000001'::uuid, 'idle', 'Menunggu tugas', null, 'desk'),
+  ('ads', '00000000-0000-0000-0000-000000000001'::uuid, 'idle', 'Menunggu tugas', null, 'desk'),
+  ('scheduler', '00000000-0000-0000-0000-000000000001'::uuid, 'idle', 'Menunggu tugas', null, 'desk'),
+  ('success', '00000000-0000-0000-0000-000000000001'::uuid, 'idle', 'Menunggu tugas', null, 'desk'),
+  ('designer', '00000000-0000-0000-0000-000000000001'::uuid, 'idle', 'Menunggu tugas', null, 'desk'),
+  ('scout', '00000000-0000-0000-0000-000000000001'::uuid, 'idle', 'Menunggu tugas', null, 'desk'),
+  ('qa', '00000000-0000-0000-0000-000000000001'::uuid, 'idle', 'Menunggu tugas', null, 'desk'),
+  ('publisher', '00000000-0000-0000-0000-000000000001'::uuid, 'idle', 'Menunggu tugas', null, 'desk')
 on conflict (agent_id) do nothing;
 
 insert into public.org_members (org_id, email, role)

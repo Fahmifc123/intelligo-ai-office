@@ -46,8 +46,8 @@ export function buildDemoSnapshot(now: Date): OfficeSnapshot {
       const row = AgentStateRow.parse({
         agent_id: agent.id,
         org_id: ORG,
-        activity: 'working',
-        status_text: onTask ? 'Menilai leads minggu ini' : (agent.idleLines[0] ?? 'Bekerja'),
+        activity: onTask ? 'working' : 'idle',
+        status_text: onTask ? 'Menilai leads minggu ini' : 'Menunggu tugas',
         current_task_id: onTask ? TASK_LEADS : null,
         target_spot: 'desk',
         created_at: now,
@@ -380,7 +380,8 @@ export function planDemoTick(snapshot: OfficeSnapshot, rng: Rng, now: Date): Age
     if (rng() >= DEMO_CHANGE_PROBABILITY) continue;
 
     // Away from the desk: walk back. At the desk: 60 % keep working, 20 % pantry, 20 % walk.
-    const roll = state.activity === 'working' ? rng() : 0;
+    const atDesk = state.activity === 'idle' && state.target_spot === 'desk';
+    const roll = atDesk ? rng() : 0;
     let activity: AgentActivity;
     let statusText: string;
     let targetSpot: string;
@@ -393,8 +394,9 @@ export function planDemoTick(snapshot: OfficeSnapshot, rng: Rng, now: Date): Age
       statusText = pick(AMBIENT_LINES.break, rng, AMBIENT_LINES.backToDesk);
       targetSpot = 'pantry';
     } else {
-      activity = 'working';
-      statusText = pick(agent.idleLines, rng, AMBIENT_LINES.backToDesk);
+      // Free agents relax at the desk; "Bekerja" is reserved for real tasks.
+      activity = 'idle';
+      statusText = pick(AMBIENT_LINES.desk, rng, AMBIENT_LINES.backToDesk);
       targetSpot = 'desk';
     }
     changes.push({

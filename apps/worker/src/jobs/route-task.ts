@@ -30,7 +30,7 @@ export async function handleRouteTask(deps: JobDeps, job: TaskJob): Promise<void
     manager &&
     managerState &&
     managerState.current_task_id === null &&
-    managerState.activity === 'working'
+    (managerState.activity === 'working' || managerState.activity === 'idle')
   ) {
     await setAgentState(db, {
       orgId: task.org_id,

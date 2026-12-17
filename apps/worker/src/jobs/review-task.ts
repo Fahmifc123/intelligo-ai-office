@@ -229,7 +229,7 @@ export async function handleReviewTask(deps: JobDeps, job: TaskJob): Promise<voi
     await setAgentState(db, {
       orgId: task.org_id,
       agentId: manager.id,
-      activity: 'working',
+      activity: 'idle',
       statusText: 'Balik ke meja',
       currentTaskId: null,
       targetSpot: 'desk',

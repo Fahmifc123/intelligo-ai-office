@@ -76,7 +76,7 @@ export async function recoverInterruptedWork(deps: JobDeps, orgId: string): Prom
     }
     // The manager may have been mid-walk.
     await q.query(
-      `update public.agent_states set activity = 'working', target_spot = 'desk', status_text = 'Balik ke meja'
+      `update public.agent_states set activity = 'idle', target_spot = 'desk', status_text = 'Balik ke meja'
         where org_id = $1 and activity in ('walking_to_review', 'reviewing')`,
       [orgId],
     );

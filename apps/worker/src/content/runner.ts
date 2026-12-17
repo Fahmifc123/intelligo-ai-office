@@ -146,7 +146,7 @@ export class ContentRunner {
       await setAgentState(db, {
         orgId,
         agentId,
-        activity: 'working',
+        activity: working ? 'working' : 'idle',
         statusText: text.slice(0, 80),
         targetSpot: 'desk',
         ...(working ? {} : { currentTaskId: null }),

@@ -349,7 +349,7 @@ Aturan:
 | `run-task`       | task masuk `in_progress`       | Agent runner (bagian 10)                                                             |
 | `review-task`    | task masuk `awaiting_review`   | Set manager `walking_to_review` → `reviewing`, panggil reviewer, tulis `reviews`     |
 | `execute-action` | action `approved`              | Panggil n8n webhook sesuai `kind`, simpan response                                   |
-| `idle-tick`      | cron tiap 20 detik             | Agen tanpa tugas: acak status santai (kerja ringan 60%, pantry 20%, jalan-jalan 20%) |
+| `idle-tick`      | cron tiap 20 detik             | Agen tanpa tugas: acak status santai (di meja menunggu tugas 60%, pantry 20%, jalan-jalan 20%); status "Bekerja" hanya untuk pekerjaan nyata |
 
 Setiap perubahan state menulis `agent_states` + satu baris `task_events`.
 
@@ -595,6 +595,15 @@ Setiap fase diakhiri: semua test lulus, `pnpm typecheck` dan `pnpm lint` bersih,
   tersebut. Menambah anggota grup sama dengan menambah penyetuju.
 - Pesan di grup tidak memuat tautan keputusan sekali pakai; tautannya ke dashboard (perlu login).
 - Di chat pribadi hanya nomor di `APPROVER_WA` yang boleh memutuskan.
+
+### Catatan keputusan: status "Bekerja" hanya untuk pekerjaan nyata
+
+- Keputusan Owner: agen hanya berstatus `working` (dan tampil dengan laptop) saat menjalankan
+  tugas atau tahap pipeline konten yang sungguhan. Idle-tick tidak lagi menulis "kerja ringan"
+  dengan teks contoh dari `idle_lines`; agen bebas berstatus `idle` di meja ("Menunggu tugas")
+  atau santai (ngopi, main game, musik, HP, stretching), pantry, dan jalan-jalan.
+- Baris `working` tanpa tugas yang tidak diperbarui 15 menit dianggap basi dan dilepas idle-tick.
+- Properti karakter dipilih di client dari aktivitas dan teks status; tidak disimpan di database.
 
 Total estimasi: 10–13 hari kerja dengan Claude Code.
 

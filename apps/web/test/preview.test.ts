@@ -84,7 +84,7 @@ describe('planDemoTick', () => {
     const next = { ...snapshot, states: { ...snapshot.states } };
     for (const row of away) next.states[row.agent_id] = row;
     const back = planDemoTick(next, () => 0, NOW);
-    expect(back.every((c) => c.activity === 'working' && c.target_spot === 'desk')).toBe(true);
+    expect(back.every((c) => c.activity === 'idle' && c.target_spot === 'desk')).toBe(true);
   });
 
   it('changes nothing when the dice say no', () => {

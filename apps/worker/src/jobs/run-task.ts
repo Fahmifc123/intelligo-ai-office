@@ -15,7 +15,7 @@ import { claimResume, parseRunnerState, resumeParentIfReady, subtaskSummaries } 
 import { enqueueReview } from './enqueue';
 import { afterTaskSettled } from './settle';
 
-const idleLine = (agent: AgentRow): string => agent.idle_lines[0] ?? 'Siap menerima tugas';
+const idleLine = (_agent: AgentRow): string => 'Menunggu tugas';
 
 export async function countProposedActions(q: Queryable, taskId: string): Promise<number> {
   const result = await q.query<{ n: number }>(
@@ -64,7 +64,7 @@ async function releaseAgent(
   await setAgentState(q, {
     orgId: task.org_id,
     agentId: agent.id,
-    activity: 'working',
+    activity: 'idle',
     statusText,
     currentTaskId: null,
     targetSpot: 'desk',

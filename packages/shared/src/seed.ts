@@ -111,7 +111,7 @@ export function generateSeedSql(options: SeedOptions): string {
   const stateValues = agents
     .map(
       (agent) =>
-        `  (${sqlString(agent.id)}, ${org}, 'working', ${sqlString(agent.idleLines[0] ?? '')}, null, 'desk')`,
+        `  (${sqlString(agent.id)}, ${org}, 'idle', 'Menunggu tugas', null, 'desk')`,
     )
     .join(',\n');
 

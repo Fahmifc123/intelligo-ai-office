@@ -85,7 +85,7 @@ select lives_ok(
 reset role;
 select is(
   (select activity::text from public.agent_states where agent_id = 'cs'),
-  'working',
+  'idle',
   'member update is blocked by RLS (no rows changed)'
 );
 
