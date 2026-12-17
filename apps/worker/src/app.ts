@@ -1,3 +1,4 @@
+import { createContentLlm } from './llm/factory';
 import { parsePricingOverrides } from '@intelligo/shared';
 import type { WorkerEnv } from '@intelligo/shared/env';
 import type { Job, PgBoss } from 'pg-boss';
@@ -88,6 +89,8 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
   await ensureQueues(boss);
 
   // Before taking new jobs: clear what a previous (crashed) worker left behind.
+  // Content roles (weekly plan, scout) use the subscription CLI like the pipeline, not the API key.
+  const contentJobDeps: JobDeps = { ...jobDeps, llm: createContentLlm(env, deps.llm) };
   const orphaned = await failOrphanedJobs(jobDeps, Object.values(QUEUES));
   if (orphaned > 0) log.info({ orphaned }, 'job yatim dari worker sebelumnya ditandai gagal');
   const recovered = await recoverInterruptedWork(jobDeps, orgId);
@@ -221,7 +224,7 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
         enabledRoles(env.CONTENT_AGENTS).has('strategist')
       ) {
         weeklyNextTry = Date.now() + 10 * 60_000;
-        await maybeGenerateWeeklyIdeas(jobDeps, orgId);
+        await maybeGenerateWeeklyIdeas(contentJobDeps, orgId);
       }
       // Trend Scout: once a day (checked at most every 30 minutes).
       if (
@@ -231,7 +234,7 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
         enabledRoles(env.CONTENT_AGENTS).has('scout')
       ) {
         scoutNextTry = Date.now() + 30 * 60_000;
-        await maybeRunScout(jobDeps, orgId);
+        await maybeRunScout(contentJobDeps, orgId);
       }
     },
   });
