@@ -91,20 +91,23 @@ function slideElement(
   const big = spec.kind !== 'content';
   const { lead, highlight } = splitHighlight(spec.heading);
   const headingSize = big ? 84 : 72;
-  const visual = illustration
-    ? el(
-        'img',
-        { width: INNER, height: 480, borderRadius: 32, marginTop: 40, objectFit: 'cover' },
-        undefined,
-        {
-          src: illustration,
-          width: INNER,
-          height: 480,
-        },
-      )
-    : photoSlot
-      ? el('div', { width: INNER, height: 520, marginTop: 56 })
-      : null;
+  // Content slides show their illustration under the text; the cover shows it on top.
+  const below = spec.kind === 'content' && Boolean(illustration);
+  const visual =
+    illustration && !below
+      ? el(
+          'img',
+          { width: INNER, height: 480, borderRadius: 32, marginTop: 40, objectFit: 'cover' },
+          undefined,
+          {
+            src: illustration,
+            width: INNER,
+            height: 480,
+          },
+        )
+      : photoSlot
+        ? el('div', { width: INNER, height: 520, marginTop: 56 })
+        : null;
   return el(
     'div',
     {
@@ -184,6 +187,14 @@ function slideElement(
               boxSizing: 'border-box',
             },
             spec.body,
+          )
+        : el('div', {}),
+      below && illustration
+        ? el(
+            'img',
+            { width: INNER, height: 420, borderRadius: 32, marginTop: 36, objectFit: 'cover' },
+            undefined,
+            { src: illustration, width: INNER, height: 420 },
           )
         : el('div', {}),
       el(

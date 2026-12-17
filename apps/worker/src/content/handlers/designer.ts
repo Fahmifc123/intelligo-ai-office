@@ -33,7 +33,7 @@ function assetName(item: ContentItemRow, index: number, size = 'feed'): string {
 
 /**
  * Poster Designer (spec section 7): text, dates, prices, and links are rendered by code from the
- * template and class_schedule; the image model only draws the cover illustration.
+ * template and class_schedule; the image model only draws illustrations (cover plus one per content slide), never text.
  */
 export function designerHandler(deps: DesignerDeps): StageHandler {
   return {
@@ -58,15 +58,13 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
         throw new Error(`Foto pembicara "${item.speaker_photo}" tidak ada di brand/speakers.`);
       }
       const speakerPhoto = speakerPath ? readFileSync(speakerPath) : undefined;
-      let illustration: { bytes: Buffer; contentType: string } | undefined;
-      if (!speakerPhoto) {
-        await ctx.progress('Membuat ilustrasi cover');
-        const guide = await loadRolePrompt('designer', deps.promptsDir);
-        const generated = await deps.images.generate({
-          prompt: `${guide}\n\nTopik: ${item.title}\nAngle: ${brief.angle}${item.review_notes ? `\nCatatan revisi: ${item.review_notes}` : ''}`,
-          seed: 1,
-        });
-        illustration = generated;
+      const guide = await loadRolePrompt('designer', deps.promptsDir);
+      const revision = item.review_notes ? `\nCatatan revisi: ${item.review_notes}` : '';
+      const draw = async (
+        prompt: string,
+        seed: number,
+      ): Promise<{ bytes: Buffer; contentType: string }> => {
+        const generated = await deps.images.generate({ prompt, seed });
         const subscription = generated.model.startsWith('codex:');
         await deps.db.query(
           `insert into public.llm_usage (org_id, agent_id, purpose, model, input_tokens, output_tokens, cost_usd)
@@ -77,6 +75,35 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
             deps.images.mode === 'scripted' || subscription ? 0 : deps.env.IMAGE_COST_USD,
           ],
         );
+        return generated;
+      };
+
+      // index -> illustration; the cover is required, content slides are best effort.
+      const illustrations = new Map<number, { bytes: Buffer; contentType: string }>();
+      if (!speakerPhoto) {
+        await ctx.progress('Membuat ilustrasi cover');
+        illustrations.set(
+          0,
+          await draw(`${guide}\n\nTopik: ${item.title}\nAngle: ${brief.angle}${revision}`, 1),
+        );
+      }
+      for (const [index, slide] of design.slides.entries()) {
+        if (slide.kind !== 'content') continue;
+        await ctx.progress(`Membuat ilustrasi slide ${index + 1}`);
+        try {
+          illustrations.set(
+            index,
+            await draw(
+              `${guide}\n\nIlustrasi pendukung untuk satu slide carousel, tanpa teks, tanpa huruf, tanpa logo, tanpa wajah orang asli. Komposisi lebar (landscape), gaya sama dengan sampul.\nTopik carousel: ${item.title}\nIsi slide: ${slide.heading}. ${slide.body}${revision}`,
+              index + 1,
+            ),
+          );
+        } catch (error) {
+          // A missing side illustration should not sink the whole design.
+          await ctx.progress(
+            `Ilustrasi slide ${index + 1} dilewati: ${error instanceof Error ? error.message.slice(0, 120) : 'gagal'}`,
+          );
+        }
       }
 
       const urls: string[] = [];
@@ -88,7 +115,7 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
           slide,
           index,
           design.slides.length,
-          cover && illustration ? illustration : undefined,
+          illustrations.get(index),
           cover && speakerPhoto ? 'photo-slot' : undefined,
         );
         const finished = await finishSlide({
