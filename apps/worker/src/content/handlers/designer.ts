@@ -13,6 +13,9 @@ import { loadRolePrompt } from '../prompts';
 import type { StageContext, StageHandler, StageResult } from '../runner';
 import { activeClasses, loadClass } from '../store';
 
+/** Content slides with a picture per carousel; the others use the text layout. */
+const MAX_CONTENT_ILLUSTRATIONS = 3;
+
 export interface DesignerDeps {
   db: Db;
   env: WorkerEnv;
@@ -36,7 +39,7 @@ const PreviousIllustrations = z.record(z.string(), z.string().url());
 
 /**
  * Poster Designer (spec section 7): text, dates, prices, and links are rendered by code from the
- * template and class_schedule; the image model only draws illustrations (cover plus one per content slide), never text.
+ * template and class_schedule; the image model only draws illustrations (cover plus every other content slide, at most three), never text.
  */
 export function designerHandler(deps: DesignerDeps): StageHandler {
   return {
@@ -103,7 +106,7 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
         const url = previous.success ? previous.data[String(index)] : undefined;
         if (!url) return false;
         try {
-          illustrations.set(index, { bytes: await deps.media.read(url), contentType: 'image/png' });
+          illustrations.set(index, { bytes: await deps.media.read(url), contentType: url.endsWith('.png') ? 'image/png' : 'image/jpeg' });
           reused[String(index)] = url;
           return true;
         } catch {
@@ -119,8 +122,18 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
           await draw(`${guide}\n\nTopik: ${item.title}\nAngle: ${brief.angle}${revision}`, 1),
         );
       }
+      // Pictures go on some content slides only (every other one, at most three); the rest
+      // use the large centred text layout so the carousel alternates instead of repeating.
+      const pictured = new Set(
+        design.slides
+          .map((slide, index) => ({ slide, index }))
+          .filter(({ slide }) => slide.kind === 'content')
+          .filter((_, position) => position % 2 === 0)
+          .slice(0, MAX_CONTENT_ILLUSTRATIONS)
+          .map(({ index }) => index),
+      );
       for (const [index, slide] of design.slides.entries()) {
-        if (slide.kind !== 'content' || textFirst) continue;
+        if (!pictured.has(index) || textFirst) continue;
         if (await cached(index)) continue;
         await ctx.progress(`Membuat ilustrasi slide ${index + 1}`);
         try {

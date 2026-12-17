@@ -252,8 +252,11 @@ function slideElement(
   // The class link (if any) becomes the orange call-to-action bar on the closing slide.
   const ctaLink = spec.facts.find((fact) => /intelligo\.id|https?:\/\//i.test(fact));
   const big = spec.kind !== 'content';
+  // A content slide without a picture fills the page with larger, vertically centred text
+  // instead of leaving a big empty area above the footer.
+  const bare = spec.kind === 'content' && !illustration && !photoSlot;
   const { lead, highlight } = splitHighlight(spec.heading);
-  const headingSize = big ? 84 : 72;
+  const headingSize = big || bare ? 84 : 72;
   // Content slides show their illustration under the text; the cover shows it on top.
   const below = spec.kind === 'content' && Boolean(illustration);
   const visual =
@@ -311,6 +314,7 @@ function slideElement(
         ],
       ),
       visual ?? el('div', { height: 40 }),
+      bare ? el('div', { flexGrow: 1 }) : el('div', {}),
       spec.eyebrow
         ? el('div', { marginTop: 40, alignItems: 'center', gap: 16 }, [
             pill(spec.eyebrow, 34),
@@ -347,14 +351,14 @@ function slideElement(
             {
               width: mascot ? INNER - 320 : INNER,
               flexWrap: 'wrap',
-              fontSize: 40,
+              fontSize: bare ? 46 : 40,
               lineHeight: 1.3,
               marginTop: 36,
               fontWeight: 600,
               backgroundColor: lightPage ? BRAND.mist : BRAND.white,
               color: BRAND.navy,
               borderRadius: 28,
-              padding: '28px 36px',
+              padding: bare ? '40px 44px' : '28px 36px',
               boxSizing: 'border-box',
             },
             spec.body,
@@ -368,12 +372,13 @@ function slideElement(
             { src: illustration, width: INNER, height: 420 },
           )
         : el('div', {}),
+      bare ? el('div', { flexGrow: 1 }) : el('div', {}),
       el(
         'div',
         {
           width: mascot ? INNER - 320 : INNER,
           flexDirection: 'column',
-          marginTop: 'auto',
+          marginTop: bare ? 0 : 'auto',
           gap: 10,
           fontSize: 36,
           fontWeight: 600,
@@ -414,6 +419,11 @@ function slideElement(
   );
 }
 
+/** Size of the illustration box: wide under the text on content slides, taller on the cover. */
+function illustrationBox(spec: SlideSpec): { width: number; height: number } {
+  return { width: INNER, height: spec.kind === 'content' ? 420 : 480 };
+}
+
 /** Renders one slide to a 1080x1350 JPEG (Instagram 4:5). */
 export async function renderSlide(
   spec: SlideSpec,
@@ -424,14 +434,21 @@ export async function renderSlide(
   slot?: 'photo-slot',
 ): Promise<Buffer> {
   fonts ??= loadFonts();
+  // Satori misreads the size of some generated images (wrong header type, odd aspect), which
+  // pushed the picture out of its box. Crop it here to the exact box so nothing is guessed.
+  const box = illustrationBox(spec);
+  const art = illustration
+    ? await sharp(illustration.bytes)
+        .resize(box.width, box.height, { fit: 'cover', position: 'attention' })
+        .jpeg({ quality: 90 })
+        .toBuffer()
+    : undefined;
   const svg = await satori(
     slideElement(
       spec,
       index,
       total,
-      illustration
-        ? `data:${illustration.contentType};base64,${illustration.bytes.toString('base64')}`
-        : undefined,
+      art ? `data:image/jpeg;base64,${art.toString('base64')}` : undefined,
       slot === 'photo-slot',
     ),
     { width: SLIDE_WIDTH, height: SLIDE_HEIGHT, fonts },
