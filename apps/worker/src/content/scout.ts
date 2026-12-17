@@ -160,7 +160,7 @@ export async function maybeRunScout(
     await setAgentState(db, {
       orgId,
       agentId: 'scout',
-      activity: 'working',
+      activity: 'idle',
       statusText: 'Sumber tren belum bisa diakses',
       targetSpot: 'desk',
       event: { type: 'note', payload: { ambient: true } },
@@ -221,7 +221,7 @@ export async function maybeRunScout(
   await setAgentState(db, {
     orgId,
     agentId: 'scout',
-    activity: 'working',
+    activity: 'idle',
     statusText: `${kept.length} sinyal tren hari ini`,
     targetSpot: 'desk',
     event: { type: 'note', payload: { ambient: true } },
