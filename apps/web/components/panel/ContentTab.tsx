@@ -22,6 +22,7 @@ import {
   decideContent,
   rescheduleContent,
   retryContent,
+  sendToFinalGate,
 } from '@/app/actions/content';
 import { DeleteContentButton, DeleteGateButton, RequestIdeas } from './ContentControls';
 import { SlideActions } from './SlidePreview';
@@ -651,6 +652,16 @@ function ContentCard({
           className="justify-self-start rounded-full border border-line px-3 py-1.5 text-sm font-semibold"
         >
           {item.status === 'failed' ? 'Coba posting lagi' : 'Kembalikan ke brief'}
+        </button>
+      ) : null}
+      {canDecide && item.status === 'needs_human' && item.asset_urls.length > 0 ? (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => run(() => sendToFinalGate({ contentId: item.id }))}
+          className="justify-self-start rounded-full bg-accent px-3 py-1.5 text-sm font-semibold text-accent-ink"
+        >
+          Kirim ke persetujuan final (WA)
         </button>
       ) : null}
       {canDecide && (item.status === 'approved' || item.status === 'scheduled') ? (

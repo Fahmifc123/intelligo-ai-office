@@ -1,7 +1,15 @@
 'use client';
 
 import type { MemberRole } from '@intelligo/shared';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import { ChatPanel } from '@/components/panel/ChatPanel';
 import { AgentContentActivity } from '@/components/panel/AgentContentActivity';
 import { OpsPanel, type PanelTab } from '@/components/panel/OpsPanel';
@@ -93,6 +101,55 @@ interface ViewProps {
   renderChat: (agent: AgentSummary, snapshot: OfficeSnapshot) => ReactNode;
 }
 
+const PANEL_MIN = 320;
+const PANEL_MAX = 900;
+const PANEL_DEFAULT = 400;
+const PANEL_KEY = 'office-panel-width';
+
+/** Width of the right panel, dragged with the splitter and remembered per browser. */
+function usePanelWidth(): [number, (w: number) => void, (e: ReactPointerEvent) => void] {
+  const [width, setWidth] = useState(PANEL_DEFAULT);
+  useEffect(() => {
+    // Read after hydration (the server renders the default width).
+    const frame = requestAnimationFrame(() => {
+      try {
+        const saved = Number(window.localStorage.getItem(PANEL_KEY));
+        if (saved >= PANEL_MIN && saved <= PANEL_MAX) setWidth(saved);
+      } catch {
+        // Storage blocked: keep the default width.
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const resize = useCallback((w: number) => {
+    const next = Math.round(Math.min(PANEL_MAX, Math.max(PANEL_MIN, w, 0)));
+    setWidth(next);
+    try {
+      window.localStorage.setItem(PANEL_KEY, String(next));
+    } catch {
+      // Storage blocked: the width still applies for this visit.
+    }
+  }, []);
+  const start = useCallback(
+    (event: ReactPointerEvent) => {
+      event.preventDefault();
+      const move = (e: PointerEvent) =>
+        // The panel sits at the right edge (16px page gutter).
+        resize(Math.min(window.innerWidth * 0.7, window.innerWidth - e.clientX - 16));
+      const stop = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', stop);
+        document.body.style.cursor = '';
+      };
+      document.body.style.cursor = 'col-resize';
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', stop);
+    },
+    [resize],
+  );
+  return [width, resize, start];
+}
+
 /** The manager answers team-wide progress questions ("chat semua"). */
 const TEAM_CHAT_AGENT = 'manager';
 
@@ -108,6 +165,7 @@ function OfficeView({ store, realtime, viewer, banner, onRefresh, renderChat }: 
     setTab('chat');
   }, []);
   // Without a selection the chat goes to the manager, who reports on the whole team.
+  const [panelWidth, resizePanel, startResize] = usePanelWidth();
   const selectedAgent =
     snapshot.agents.find((a) => a.id === selectedId) ??
     snapshot.agents.find((a) => a.id === TEAM_CHAT_AGENT);
@@ -142,7 +200,10 @@ function OfficeView({ store, realtime, viewer, banner, onRefresh, renderChat }: 
           </button>
         </div>
       ) : null}
-      <main className="grid min-h-0 gap-3 lg:grid-cols-[minmax(0,1fr)_400px]">
+      <main
+        className="grid min-h-0 gap-3 lg:grid-cols-[minmax(0,1fr)_8px_var(--panel-w)] lg:gap-1"
+        style={{ '--panel-w': `${panelWidth}px` } as CSSProperties}
+      >
         <section
           aria-label="Kantor"
           className="h-[65vw] min-h-[260px] overflow-hidden rounded-2xl border border-line bg-surface lg:h-auto"
@@ -161,6 +222,22 @@ function OfficeView({ store, realtime, viewer, banner, onRefresh, renderChat }: 
             onApprovalDesk={() => setTab('content')}
           />
         </section>
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Geser untuk mengubah lebar panel"
+          aria-valuenow={panelWidth}
+          aria-valuemin={PANEL_MIN}
+          aria-valuemax={PANEL_MAX}
+          tabIndex={0}
+          onPointerDown={startResize}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowLeft') resizePanel(panelWidth + 24);
+            if (event.key === 'ArrowRight') resizePanel(panelWidth - 24);
+          }}
+          onDoubleClick={() => resizePanel(PANEL_DEFAULT)}
+          className="hidden cursor-col-resize touch-none rounded-full bg-line/40 transition-colors hover:bg-accent focus:bg-accent focus:outline-none lg:block"
+        />
         <aside
           aria-label="Panel operasional"
           className="flex min-h-[520px] flex-col overflow-hidden rounded-2xl border border-line bg-surface lg:min-h-0"

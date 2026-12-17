@@ -201,6 +201,35 @@ export async function retryContent(input: z.input<typeof Retry>): Promise<Action
   });
 }
 
+/** Needs Fahmi: skip further QA rounds and open the final gate (WhatsApp with the slides). */
+export async function sendToFinalGate(input: z.input<typeof Retry>): Promise<ActionResult> {
+  return runAction(async () => {
+    const viewer = await authorize(['owner']);
+    const parsed = Retry.safeParse(input);
+    if (!parsed.success) throw new UserError('Konten tidak valid.');
+    const admin = getAdminSupabase();
+    const { data: item } = await admin
+      .from('content_items')
+      .select('status, asset_urls')
+      .eq('id', parsed.data.contentId)
+      .eq('org_id', viewer.orgId)
+      .maybeSingle();
+    if (item?.status !== 'needs_human')
+      throw new UserError('Hanya konten yang perlu Fahmi yang bisa dikirim ke persetujuan final.');
+    if (!Array.isArray(item.asset_urls) || item.asset_urls.length === 0)
+      throw new UserError('Konten ini belum punya desain. Kembalikan ke brief dulu.');
+    const { error } = await admin.rpc('transition_status', {
+      p_id: parsed.data.contentId,
+      p_from: 'needs_human',
+      p_to: 'qa_passed',
+      p_actor: viewer.email.split('@')[0] ?? 'owner',
+      p_note: 'Dikirim ke persetujuan final oleh pemilik (lewati QA)',
+    });
+    if (error) throw new UserError('Gagal mengirim ke persetujuan final.');
+    return undefined;
+  });
+}
+
 /** "Pause semua agen": workers stop claiming new content work until it is switched off. */
 export async function setContentPaused(paused: boolean): Promise<ActionResult> {
   return runAction(async () => {
