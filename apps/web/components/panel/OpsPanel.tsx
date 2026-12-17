@@ -103,7 +103,7 @@ export function OpsPanel({
                 }
               })
             }
-            className="mb-1 ml-auto rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-muted hover:text-ink disabled:opacity-60"
+            className="mb-1 ml-auto shrink-0 whitespace-nowrap rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-muted hover:text-ink disabled:opacity-60"
           >
             {refreshing ? 'Memuat...' : 'Muat ulang'}
           </button>
