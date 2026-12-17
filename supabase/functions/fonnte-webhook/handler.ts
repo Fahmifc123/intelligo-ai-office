@@ -223,7 +223,7 @@ export async function handleFonnte(
     await deps.send(
       replyTo,
       ok
-        ? `Siap. Strategist mencari 3 sampai 5 ide baru${idea.topic ? ` tentang "${idea.topic}"` : ''}. Tiap ide dikirim ke sini untuk disetujui.`
+        ? `Siap. Strategist mencari 3 ide terbaik${idea.topic ? ` tentang "${idea.topic}"` : ''}. Tiap ide dikirim ke sini untuk disetujui.`
         : 'Gagal mencatat permintaan ide. Coba lagi sebentar lagi.',
     );
     return OK;

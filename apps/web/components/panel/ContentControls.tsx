@@ -68,7 +68,7 @@ export function RequestIdeas({
           onClick={submit}
           className="rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-accent-ink"
         >
-          {busy ? 'Mengirim...' : 'Cari 3 sampai 5 ide'}
+          {busy ? 'Mengirim...' : 'Cari 3 ide terbaik'}
         </button>
         <button
           type="button"
