@@ -16,6 +16,7 @@ import { maybeGenerateWeeklyIdeas, maybeRunIdeaRequest } from './content/weekly'
 import { ContentRunner } from './content/runner';
 import { Dispatcher, type DispatchNotification } from './dispatcher';
 import type { JobDeps } from './jobs/deps';
+import { answerChat, sweepChats } from './jobs/chat';
 import { handleActionDecision, handleExecuteAction, sweepActions } from './jobs/actions';
 import { sweepWaitingParents } from './jobs/delegation';
 import {
@@ -195,6 +196,9 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
         case 'content':
           content?.wake();
           break;
+        case 'chat':
+          await answerChat(contentJobDeps, notification.id);
+          break;
         case 'approval': {
           const outcome = await applyApprovalDecision(db, log, notification.id);
           await announceDecision(jobDeps, notification.id, outcome);
@@ -214,6 +218,9 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
       await sweepActions(jobDeps);
       await sweepWaitingParents(jobDeps);
       await sweepApprovals(db, log);
+      await sweepChats(contentJobDeps).catch((error: unknown) =>
+        log.warn({ err: String(error) }, 'sweep chat gagal'),
+      );
       await remindStaleApprovals(jobDeps);
       // At most one calendar attempt per 10 minutes, so a failing model never loops on cost.
       if (

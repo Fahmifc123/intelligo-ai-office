@@ -57,8 +57,9 @@ export function SettingsForm({ role, initial }: Props) {
         <span>
           <span className="font-semibold">Mode dry-run</span>
           <span className="block text-xs text-muted">
-            Aksi yang disetujui hanya dicatat, tidak dikirim ke n8n. Env DRY_RUN=true di worker
-            selalu memaksa dry-run.
+            Saat aktif, aksi dan postingan yang disetujui hanya dicatat, tidak dikirim ke luar
+            (WhatsApp, email, Tebar). Matikan untuk mulai tayang sungguhan, nyalakan lagi untuk
+            berhenti. Env DRY_RUN=true di worker selalu memaksa dry-run.
           </span>
         </span>
       </label>

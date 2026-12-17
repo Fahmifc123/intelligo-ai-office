@@ -16,11 +16,13 @@ import {
   type ChatTool,
   type ChatTurnParam,
 } from '@/lib/chat/model';
-import { buildAgentStatusReply } from '@/lib/chat/status';
 import { readServerEnv } from '@/lib/server-env';
 import { getAdminSupabase } from '@/lib/supabase/admin';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 120;
+
+const WORKER_WAIT_MS = 100_000;
 
 const Body = z.object({
   agentId: z.string().min(1).max(40),
@@ -143,27 +145,8 @@ export async function POST(request: Request): Promise<Response> {
         503,
         error instanceof ChatConfigError ? error.message : 'Model chat tidak tersedia.',
       );
-    // No model key on the web server: answer with a progress report built from office data.
-    const reply = await buildAgentStatusReply(admin, viewer.orgId, agent.data);
-    await admin.from('chat_messages').insert([
-      {
-        org_id: viewer.orgId,
-        agent_id: agentId,
-        user_id: viewer.userId,
-        role: 'user',
-        content: message,
-      },
-      {
-        org_id: viewer.orgId,
-        agent_id: agentId,
-        user_id: viewer.userId,
-        role: 'assistant',
-        content: reply,
-      },
-    ]);
-    return new Response(reply, {
-      headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
-    });
+    // No model key on the web server: the VPS worker answers with the Claude subscription.
+    return answerViaWorker(admin, viewer, agentId, message, request.signal);
   }
 
   const { data: historyData } = await admin
@@ -312,4 +295,50 @@ export async function POST(request: Request): Promise<Response> {
       'x-content-type-options': 'nosniff',
     },
   });
+}
+
+type Admin = ReturnType<typeof getAdminSupabase>;
+
+const ReplyRow = z.object({ content: z.string() });
+
+/** Queues the message for the worker and waits for its reply row (polling). */
+async function answerViaWorker(
+  admin: Admin,
+  viewer: { orgId: string; userId: string },
+  agentId: string,
+  message: string,
+  signal: AbortSignal,
+): Promise<Response> {
+  const { data: inserted, error } = await admin
+    .from('chat_messages')
+    .insert({
+      org_id: viewer.orgId,
+      agent_id: agentId,
+      user_id: viewer.userId,
+      role: 'user',
+      content: message,
+      reply_status: 'pending',
+    })
+    .select('id')
+    .single();
+  if (error || !inserted) return jsonError(500, 'Pesan gagal disimpan.');
+  const deadline = Date.now() + WORKER_WAIT_MS;
+  while (Date.now() < deadline && !signal.aborted) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const { data } = await admin
+      .from('chat_messages')
+      .select('content')
+      .eq('reply_to', inserted.id)
+      .maybeSingle();
+    const reply = ReplyRow.safeParse(data);
+    if (reply.success) {
+      return new Response(reply.data.content, {
+        headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+      });
+    }
+  }
+  return new Response(
+    'Pesan sudah diterima worker tapi jawabannya belum selesai. Buka lagi chat ini sebentar lagi, jawabannya akan muncul di riwayat.',
+    { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } },
+  );
 }
