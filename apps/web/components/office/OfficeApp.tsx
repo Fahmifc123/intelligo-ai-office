@@ -8,6 +8,8 @@ import { OpsPanel, type PanelTab } from '@/components/panel/OpsPanel';
 import { Avatar } from '@/components/ui/Avatar';
 import { useDemoFeed } from '@/lib/office/demo-feed';
 import { useOfficeRealtime, type RealtimeStatus } from '@/lib/office/realtime';
+import { loadOfficeSnapshot } from '@/lib/office/snapshot';
+import { getBrowserSupabase } from '@/lib/supabase/client';
 import { OfficeStore, useOfficeSnapshot } from '@/lib/office/store';
 import type { AgentSummary, OfficeSnapshot } from '@/lib/office/types';
 import { Header } from './Header';
@@ -27,6 +29,10 @@ export function OfficeApp({ initial, viewer }: Props) {
       store={store}
       realtime={realtime}
       viewer={viewer}
+      onRefresh={async () => {
+        const snapshot = await loadOfficeSnapshot(getBrowserSupabase());
+        if (snapshot.agents.length > 0) store.replace(snapshot);
+      }}
       renderChat={(agent, snapshot) => (
         <>
           <AgentContentActivity agent={agent} snapshot={snapshot} />
@@ -82,10 +88,12 @@ interface ViewProps {
   realtime: RealtimeStatus;
   viewer: { email: string; role: MemberRole };
   banner?: string;
+  /** Reloads the snapshot from the database; absent in preview mode. */
+  onRefresh?: () => Promise<void>;
   renderChat: (agent: AgentSummary, snapshot: OfficeSnapshot) => ReactNode;
 }
 
-function OfficeView({ store, realtime, viewer, banner, renderChat }: ViewProps) {
+function OfficeView({ store, realtime, viewer, banner, onRefresh, renderChat }: ViewProps) {
   const snapshot = useOfficeSnapshot(store);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [labelsVisible, setLabelsVisible] = useState(true);
@@ -159,6 +167,7 @@ function OfficeView({ store, realtime, viewer, banner, renderChat }: ViewProps) 
             onTab={setTab}
             onSelect={select}
             onError={setNotice}
+            onRefresh={onRefresh}
             chat={selectedAgent ? renderChat(selectedAgent, snapshot) : undefined}
           />
         </aside>

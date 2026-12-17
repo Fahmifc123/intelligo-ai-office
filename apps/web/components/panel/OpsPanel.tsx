@@ -1,7 +1,7 @@
 'use client';
 
 import type { MemberRole } from '@intelligo/shared';
-import { useState, type ReactNode } from 'react';
+import { useState, useTransition, type ReactNode } from 'react';
 import type { OfficeSnapshot } from '@/lib/office/types';
 import { ActivityTab } from './ActivityTab';
 import { BoardTab } from './BoardTab';
@@ -19,6 +19,7 @@ interface Props {
   onTab(tab: PanelTab): void;
   onSelect(agentId: string): void;
   onError(message: string): void;
+  onRefresh?: () => Promise<void>;
   chat?: ReactNode;
 }
 
@@ -30,8 +31,10 @@ export function OpsPanel({
   onTab,
   onSelect,
   onError,
+  onRefresh,
   chat,
 }: Props) {
+  const [refreshing, startRefresh] = useTransition();
   const [lastCreated, setLastCreated] = useState<string | null>(null);
   const running = Object.values(snapshot.tasks).filter(
     (t) => !['done', 'failed', 'cancelled'].includes(t.status),
@@ -86,6 +89,25 @@ export function OpsPanel({
             ) : null}
           </button>
         ))}
+        {onRefresh ? (
+          <button
+            type="button"
+            data-testid="refresh"
+            disabled={refreshing}
+            onClick={() =>
+              startRefresh(async () => {
+                try {
+                  await onRefresh();
+                } catch {
+                  onError('Gagal memuat ulang data. Coba lagi.');
+                }
+              })
+            }
+            className="mb-1 ml-auto rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-muted hover:text-ink disabled:opacity-60"
+          >
+            {refreshing ? 'Memuat...' : 'Muat ulang'}
+          </button>
+        ) : null}
       </div>
       <div role="tabpanel" className="min-h-0 flex-1 overflow-auto p-3">
         {tab === 'team' ? (
