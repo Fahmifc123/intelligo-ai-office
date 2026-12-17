@@ -75,6 +75,7 @@ export async function sendWhatsappApproval(
           item.hashtags?.length ? `\n${item.hashtags.join(' ')}` : '',
           '',
           `${item.asset_urls.length} slide.`,
+          ...(item.review_notes ? ['', `*Catatan QA terakhir:* ${item.review_notes}`] : []),
         ];
   // The link and the reply commands must survive truncation, so only the summary is cut.
   const tail = [

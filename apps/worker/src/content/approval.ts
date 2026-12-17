@@ -188,3 +188,35 @@ export async function sweepApprovals(db: Db, log: Logger): Promise<void> {
   );
   for (const row of pending.rows) await applyApprovalDecision(db, log, row.id);
 }
+
+/**
+ * A designed item that QA kept rejecting goes to the final gate anyway: Fahmi sees the slides
+ * and the last QA notes on WhatsApp and decides (approve, revise, or reject). Nothing is posted
+ * without that decision.
+ */
+export async function escalateNeedsHuman(db: Db, log: Logger, orgId: string): Promise<number> {
+  const stuck = await db.query<{ id: string }>(
+    `select id::text from public.content_items
+      where org_id = $1 and status = 'needs_human' and locked_by is null
+        and cardinality(asset_urls) > 0
+      order by updated_at limit 5`,
+    [orgId],
+  );
+  let moved = 0;
+  for (const row of stuck.rows) {
+    // No note: the last QA notes stay in review_notes and appear in the approval message.
+    const item = await transition(db, row.id, 'needs_human', 'qa_passed', 'gatekeeper');
+    if (!item) continue;
+    moved++;
+    await logContentEvent(db, {
+      orgId,
+      actor: 'gatekeeper',
+      agentId: null,
+      contentId: row.id,
+      type: 'handoff',
+      message: 'QA belum lolos setelah beberapa putaran; diserahkan ke Fahmi di persetujuan final',
+    });
+    log.info({ contentId: row.id }, 'konten perlu Fahmi dikirim ke gerbang final');
+  }
+  return moved;
+}

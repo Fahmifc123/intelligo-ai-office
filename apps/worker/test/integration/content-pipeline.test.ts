@@ -1,3 +1,4 @@
+import { escalateNeedsHuman } from '../../src/content/approval';
 import type { ContentStatus } from '@intelligo/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ContentRunner, type StageHandler } from '../../src/content/runner';
@@ -104,6 +105,20 @@ describe.skipIf(!hasTestDatabase)('content pipeline foundation (database)', () =
     }
     const fourth = await transition(t.db, id, 'captioned', 'revision_requested', 'reviewer');
     expect(fourth?.status).toBe('needs_human');
+  });
+
+  it('sends designed content stuck at needs_human to the final gate', async () => {
+    const id = await insert('Ide macet');
+    await t.db.query(
+      `update public.content_items set status = 'needs_human', asset_urls = '{https://x/1.jpg}',
+              review_notes = 'Klaim slide 6 tanpa sumber' where id = $1`,
+      [id],
+    );
+    expect(await escalateNeedsHuman(t.db, createTestLogger(), TEST_ORG_ID)).toBe(1);
+    const item = await loadContent(t.db, id);
+    expect(item?.status).toBe('qa_passed');
+    expect(item?.review_notes).toBe('Klaim slide 6 tanpa sumber');
+    expect(await escalateNeedsHuman(t.db, createTestLogger(), TEST_ORG_ID)).toBe(0);
   });
 
   it('claims nothing while the pipeline is paused', async () => {

@@ -3,7 +3,7 @@ import { parsePricingOverrides } from '@intelligo/shared';
 import type { WorkerEnv } from '@intelligo/shared/env';
 import type { Job, PgBoss } from 'pg-boss';
 import type { z } from 'zod';
-import { applyApprovalDecision, sweepApprovals } from './content/approval';
+import { applyApprovalDecision, escalateNeedsHuman, sweepApprovals } from './content/approval';
 import {
   announceDecision,
   ownerNotifier,
@@ -218,6 +218,7 @@ export async function startWorker(deps: WorkerDeps): Promise<RunningWorker> {
       await sweepActions(jobDeps);
       await sweepWaitingParents(jobDeps);
       await sweepApprovals(db, log);
+      if (content && (await escalateNeedsHuman(db, log, orgId)) > 0) content.wake();
       await sweepChats(contentJobDeps).catch((error: unknown) =>
         log.warn({ err: String(error) }, 'sweep chat gagal'),
       );
