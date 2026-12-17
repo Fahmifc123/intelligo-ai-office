@@ -18,6 +18,7 @@
     "@intelligo/shared": "workspace:*",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.2",
+    "fflate": "0.8.2",
     "next": "15.5.27",
     "pixi.js": "^8.22.0",
     "react": "^19.3.0",

@@ -1,5 +1,6 @@
 'use client';
 
+import { zipSync } from 'fflate';
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
 
@@ -19,20 +20,24 @@ function fileName(title: string, index: number, url: string): string {
   return `${slug || 'konten'}-${String(index + 1).padStart(2, '0')}.${ext}`;
 }
 
-/** Saves every slide as its own file; fetched as blobs because storage is on another origin. */
+/** Packs every slide into one ZIP; fetched as blobs because storage is on another origin. */
 async function downloadAll(title: string, urls: string[]): Promise<void> {
+  const files: Record<string, Uint8Array> = {};
   for (const [i, url] of urls.entries()) {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const href = URL.createObjectURL(await res.blob());
-    const a = document.createElement('a');
-    a.href = href;
-    a.download = fileName(title, i, url);
-    document.body.append(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(href);
+    files[fileName(title, i, url)] = new Uint8Array(await res.arrayBuffer());
   }
+  // Images are already compressed: store them as-is.
+  const zipped = zipSync(files, { level: 0 });
+  const href = URL.createObjectURL(new Blob([zipped as BlobPart], { type: 'application/zip' }));
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = `${fileName(title, 0, 'x.zip').replace(/-01\.zip$/, '')}.zip`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(href);
 }
 
 /** Buttons for a carousel: a side-by-side preview of all slides and a download of every file. */
@@ -74,7 +79,7 @@ export function SlideActions({ title, urls, onError }: Props) {
           onClick={download}
           className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold hover:bg-surface-2 disabled:opacity-60"
         >
-          {busy ? 'Mengunduh...' : 'Unduh semua'}
+          {busy ? 'Mengunduh...' : 'Unduh semua (ZIP)'}
         </button>
       </div>
       {open ? (
@@ -97,7 +102,7 @@ export function SlideActions({ title, urls, onError }: Props) {
                 onClick={download}
                 className="rounded-lg border border-white/40 px-3 py-1 text-xs font-semibold disabled:opacity-60"
               >
-                {busy ? 'Mengunduh...' : 'Unduh semua'}
+                {busy ? 'Mengunduh...' : 'Unduh semua (ZIP)'}
               </button>
               <button
                 type="button"
