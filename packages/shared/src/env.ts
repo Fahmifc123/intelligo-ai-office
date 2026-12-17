@@ -177,5 +177,11 @@ export const WorkerEnv = z.object({
   WORKER_NAME: z.string().min(1).max(64).default('worker-utama'),
   /** Port for the health check endpoint (Fase 8). */
   HEALTH_PORT: z.coerce.number().int().positive().default(8787),
+  /**
+   * Connection pool sizes. Supabase's session pooler (port 5432) allows 15 clients in total,
+   * so a worker behind it needs e.g. DB_POOL_MAX=6 and PGBOSS_POOL_MAX=4.
+   */
+  DB_POOL_MAX: z.coerce.number().int().min(2).default(8),
+  PGBOSS_POOL_MAX: z.coerce.number().int().min(2).default(10),
 });
 export type WorkerEnv = z.infer<typeof WorkerEnv>;

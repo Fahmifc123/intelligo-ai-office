@@ -54,7 +54,7 @@ Verifikasi: `supabase test db --linked` menjalankan test pgTAP (RLS, seed, publi
 
 ## 2. Worker (Railway atau Fly.io)
 
-Worker memakai `LISTEN/NOTIFY` dan advisory lock pg-boss, jadi `DATABASE_URL` harus koneksi sesi: direct connection (`db.<ref>.supabase.co:5432`, IPv6) atau Session pooler (`...pooler.supabase.com:5432`). Jangan memakai Transaction pooler (port 6543).
+Worker memakai `LISTEN/NOTIFY` dan advisory lock pg-boss, jadi `DATABASE_URL` harus koneksi sesi: direct connection (`db.<ref>.supabase.co:5432`, IPv6) atau Session pooler (`...pooler.supabase.com:5432`). Jangan memakai Transaction pooler (port 6543). Session pooler membatasi 15 klien untuk semua pemakai; isi `DB_POOL_MAX=6` dan `PGBOSS_POOL_MAX=4` agar worker memakai 10 koneksi dan restart tidak kehabisan slot.
 
 Jalankan tepat satu instance. Antrean `run-task` memakai singleton per agen dan dispatcher mengasumsikan satu pendengar.
 

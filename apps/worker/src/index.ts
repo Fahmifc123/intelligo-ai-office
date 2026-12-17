@@ -11,7 +11,7 @@ async function main(): Promise<void> {
   const env = loadWorkerEnv();
   log.info({ database: redactDatabaseUrl(env.DATABASE_URL) }, 'menghubungkan ke database');
 
-  const db = createDb(env.DATABASE_URL);
+  const db = createDb(env.DATABASE_URL, env.DB_POOL_MAX);
   const seed = await readSeedStatus(db, env.ORG_ID);
   if (seed.agents === 0) {
     log.warn('belum ada agen untuk ORG_ID ini, jalankan `supabase db reset` untuk migrasi + seed');
@@ -19,7 +19,7 @@ async function main(): Promise<void> {
     log.info({ agents: seed.agents, agentStates: seed.agentStates }, 'agen terdaftar');
   }
 
-  const boss = createBoss(env.DATABASE_URL, log);
+  const boss = createBoss(env.DATABASE_URL, log, env.PGBOSS_POOL_MAX);
   await boss.start();
   const health = createHealthState();
   const worker = await startWorker({
