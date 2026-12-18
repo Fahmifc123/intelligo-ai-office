@@ -38,6 +38,8 @@ type Style = Record<string, string | number>;
 
 const PAD = 88;
 const INNER = SLIDE_WIDTH - PAD * 2;
+/** Picture height on a text-first page, small enough to keep the text dominant. */
+const TEXT_FIRST_ART_HEIGHT = 360;
 
 /** Plain element objects (no React runtime): satori only needs type, props, and key. */
 const el = (
@@ -81,13 +83,27 @@ const pill = (text: string, size: number, style: Style = {}): ReactElement =>
   );
 
 /** Editorial "Catatan Mentor" page: bold type, brush highlight, accent bar; no generated art. */
-function textFirstElement(spec: SlideSpec, index: number, total: number): ReactElement {
+function textFirstElement(
+  spec: SlideSpec,
+  index: number,
+  total: number,
+  illustration?: string,
+): ReactElement {
   const dark = spec.kind === 'cta';
   const ink = dark ? BRAND.white : BRAND.navy;
   const soft = dark ? '#D5E1EC' : '#4A5868';
   const panel = dark ? '#16486A' : '#FCE9DB';
   const { lead, highlight } = splitHighlight(spec.heading);
-  const size = spec.kind === 'content' ? 84 : spec.kind === 'cta' ? 76 : 92;
+  // A picture takes room: the heading shrinks so text and picture both fit.
+  const size = illustration
+    ? spec.kind === 'cover'
+      ? 68
+      : 64
+    : spec.kind === 'content'
+      ? 84
+      : spec.kind === 'cta'
+        ? 76
+        : 92;
   const counter = `${String(index + 1).padStart(2, '0')}/${String(total).padStart(2, '0')}`;
   const panelText = spec.kind === 'cover' ? spec.body : spec.facts.join('  ·  ');
   return el(
@@ -185,6 +201,21 @@ function textFirstElement(spec: SlideSpec, index: number, total: number): ReactE
             panelText,
           )
         : el('div', {}),
+      // A picture asked for in a revision sits under the text, inside the same margins.
+      illustration
+        ? el(
+            'img',
+            {
+              width: INNER,
+              height: TEXT_FIRST_ART_HEIGHT,
+              borderRadius: 28,
+              marginTop: 40,
+              objectFit: 'cover',
+            },
+            undefined,
+            { src: illustration, width: INNER, height: TEXT_FIRST_ART_HEIGHT },
+          )
+        : el('div', {}),
       el('div', { flexDirection: 'column', marginTop: 'auto', width: INNER }, [
         el('div', { fontSize: 32, fontWeight: 600, color: soft }, counter),
         el('div', { height: 2, backgroundColor: soft, marginTop: 20, opacity: 0.6 }),
@@ -246,7 +277,7 @@ function slideElement(
   illustration?: string,
   photoSlot = false,
 ): ReactElement {
-  if (spec.layout === 'text_first') return textFirstElement(spec, index, total);
+  if (spec.layout === 'text_first') return textFirstElement(spec, index, total, illustration);
   const mascot = mascotDataUri(spec.mascot);
   const lightPage = luminance(spec.background) > 0.6;
   // The class link (if any) becomes the orange call-to-action bar on the closing slide.
@@ -421,6 +452,7 @@ function slideElement(
 
 /** Size of the illustration box: wide under the text on content slides, taller on the cover. */
 function illustrationBox(spec: SlideSpec): { width: number; height: number } {
+  if (spec.layout === 'text_first') return { width: INNER, height: TEXT_FIRST_ART_HEIGHT };
   return { width: INNER, height: spec.kind === 'content' ? 420 : 480 };
 }
 

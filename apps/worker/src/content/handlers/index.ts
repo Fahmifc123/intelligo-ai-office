@@ -37,10 +37,18 @@ export function createContentHandlers(deps: JobDeps): StageHandler[] {
       notify: ownerNotifier(deps.env, deps.log),
     }),
   ];
-  handlers.push(
-    designerHandler({ db: deps.db, env: deps.env, images: deps.images, media: deps.contentMedia }),
-  );
   const llmDeps = { db: deps.db, env: deps.env, llm: deps.llm, log: deps.log, prices: deps.prices };
+  handlers.push(
+    designerHandler({
+      db: deps.db,
+      env: deps.env,
+      images: deps.images,
+      media: deps.contentMedia,
+      ...(deps.llm.mode === 'scripted'
+        ? {}
+        : { artDirection: { ...llmDeps, llm: createContentLlm(deps.env, deps.llm) } }),
+    }),
+  );
   if (deps.llm.mode === 'scripted') {
     handlers.push(...demoHandlers(deps.env.CONTENT_DEMO_STEP_MS));
     handlers.push(reviewerHandler({ ...llmDeps, media: deps.contentMedia }, false));

@@ -9,9 +9,11 @@ import { buildDesign } from '../design/template';
 import { readFileSync } from 'node:fs';
 import { finishSlide, speakerFile } from '../design/finisher';
 import { renderSlide } from '../design/render';
+import { contactSheet } from '../design/preview';
 import { loadRolePrompt } from '../prompts';
 import type { StageContext, StageHandler, StageResult } from '../runner';
 import { activeClasses, loadClass } from '../store';
+import { directRevision, type ArtDirectionDeps } from './art-direction';
 
 /** Content slides with a picture per carousel; the others use the text layout. */
 const MAX_CONTENT_ILLUSTRATIONS = 3;
@@ -24,6 +26,8 @@ export interface DesignerDeps {
   promptsDir?: string;
   /** Official brand files; defaults to the repo's brand/ folder. */
   brandDir?: string;
+  /** Reads a revision note and turns it into text changes and picture choices. */
+  artDirection?: ArtDirectionDeps;
 }
 
 /** Stable but unguessable file name: re-running a stage overwrites instead of duplicating. */
@@ -46,17 +50,44 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
     role: 'designer',
     from: 'briefed',
     async process(item, ctx: StageContext): Promise<StageResult> {
-      const brief = ContentBrief.parse(item.brief);
       const cls = item.class_id ? await loadClass(deps.db, item.class_id) : undefined;
-      const design = buildDesign(
-        item.title,
-        brief,
+      const classData =
         cls ??
-          (item.pillar === 'bootcamp' ? (await activeClasses(deps.db, ctx.orgId))[0] : undefined),
-        item.format,
-        item.design_style,
-      );
+        (item.pillar === 'bootcamp' ? (await activeClasses(deps.db, ctx.orgId))[0] : undefined);
       const textFirst = item.design_style === 'text_first';
+      const previous = PreviousIllustrations.safeParse(
+        (item.design as { illustrations?: unknown } | null)?.illustrations,
+      );
+      const previousSlides = previous.success ? Object.keys(previous.data).map(Number) : [];
+      // A revision note (from Fahmi or QA) is read first: it may rewrite slide text and ask
+      // for pictures, also on text-first pages.
+      if (deps.artDirection && item.review_notes && item.revision_count > 0) {
+        await ctx.progress('Membaca catatan revisi');
+      }
+      let direction: Awaited<ReturnType<typeof directRevision>>;
+      if (deps.artDirection && item.review_notes && item.revision_count > 0) {
+        // The note is read against the slides it was written about: the preview is mandatory.
+        if (item.asset_urls.length === 0) {
+          throw new Error(
+            'Pratinjau slide sebelumnya tidak ada; catatan revisi tidak bisa dibaca.',
+          );
+        }
+        const pages = await Promise.all(item.asset_urls.map((url) => deps.media.read(url)));
+        direction = await directRevision(
+          deps.artDirection,
+          item,
+          ctx.orgId,
+          previousSlides,
+          await contactSheet(pages),
+        );
+      }
+      const brief = direction?.brief ?? ContentBrief.parse(item.brief);
+      const design = buildDesign(item.title, brief, classData, item.format, item.design_style);
+      const requested = new Set(
+        (direction?.picture_slides ?? [])
+          .map((n) => n - 1)
+          .filter((i) => i >= 0 && i < design.slides.length),
+      );
       // Image engine chosen at the idea gate; otherwise the worker default (IMAGE_BACKEND).
       const images =
         item.image_backend &&
@@ -98,15 +129,15 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
       const illustrations = new Map<number, { bytes: Buffer; contentType: string }>();
       // Illustrations from the previous round. QA only reviews text and data, so a revision
       // reuses them instead of drawing everything again (minutes per image).
-      const previous = PreviousIllustrations.safeParse(
-        (item.design as { illustrations?: unknown } | null)?.illustrations,
-      );
       const reused: Record<string, string> = {};
       const cached = async (index: number): Promise<boolean> => {
         const url = previous.success ? previous.data[String(index)] : undefined;
-        if (!url) return false;
+        if (!url || direction?.redraw) return false;
         try {
-          illustrations.set(index, { bytes: await deps.media.read(url), contentType: url.endsWith('.png') ? 'image/png' : 'image/jpeg' });
+          illustrations.set(index, {
+            bytes: await deps.media.read(url),
+            contentType: url.endsWith('.png') ? 'image/png' : 'image/jpeg',
+          });
           reused[String(index)] = url;
           return true;
         } catch {
@@ -119,21 +150,31 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
         await ctx.progress('Membuat ilustrasi cover');
         illustrations.set(
           0,
-          await draw(`${guide}\n\nIlustrasi sampul (visual hero carousel). Tentukan 3 sampai 5 image elements konkret yang memvisualkan masalah atau hook topik ini, dengan satu visual hero yang jelas.\nTopik: ${item.title}\nAngle: ${brief.angle}${revision}`, 1),
+          await draw(
+            `${guide}\n\nIlustrasi sampul (visual hero carousel). Tentukan 3 sampai 5 image elements konkret yang memvisualkan masalah atau hook topik ini, dengan satu visual hero yang jelas.\nTopik: ${item.title}\nAngle: ${brief.angle}${revision}`,
+            1,
+          ),
         );
       }
       // Pictures go on some content slides only (every other one, at most three); the rest
       // use the large centred text layout so the carousel alternates instead of repeating.
+      // Text-first pages stay typographic unless a revision note asks for a picture; then the
+      // picture goes on the requested slides only (the cover included).
       const pictured = new Set(
-        design.slides
-          .map((slide, index) => ({ slide, index }))
-          .filter(({ slide }) => slide.kind === 'content')
-          .filter((_, position) => position % 2 === 0)
-          .slice(0, MAX_CONTENT_ILLUSTRATIONS)
-          .map(({ index }) => index),
+        textFirst
+          ? [...requested].filter((index) => !(index === 0 && speakerPhoto))
+          : [
+              ...design.slides
+                .map((slide, index) => ({ slide, index }))
+                .filter(({ slide }) => slide.kind === 'content')
+                .filter((_, position) => position % 2 === 0)
+                .slice(0, MAX_CONTENT_ILLUSTRATIONS)
+                .map(({ index }) => index),
+              ...[...requested].filter((index) => index > 0),
+            ],
       );
       for (const [index, slide] of design.slides.entries()) {
-        if (!pictured.has(index) || textFirst) continue;
+        if (!pictured.has(index)) continue;
         if (await cached(index)) continue;
         await ctx.progress(`Membuat ilustrasi slide ${index + 1}`);
         try {
@@ -193,6 +234,7 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
         to: 'designed',
         patch: {
           asset_urls: urls,
+          ...(direction ? { brief: direction.brief } : {}),
           design: { ...design, variants, illustrations: illustrationUrls },
           ...(item.format === 'poster' && design.slides.length > 1
             ? { format: 'carousel' as const }

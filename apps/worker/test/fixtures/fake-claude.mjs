@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // Stand-in for `claude -p --output-format json`. Behaviour comes from FAKE_CLAUDE_MODE.
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readdirSync } from 'node:fs';
 
 let stdin = '';
 process.stdin.on('data', (c) => (stdin += c));
 process.stdin.on('end', () => {
   const args = process.argv.slice(2);
   if (process.env.FAKE_CLAUDE_LOG)
-    appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ args, stdin }) + '\n');
+    appendFileSync(
+      process.env.FAKE_CLAUDE_LOG,
+      JSON.stringify({ args, stdin, files: readdirSync(process.cwd()) }) + '\n',
+    );
   const mode = process.env.FAKE_CLAUDE_MODE ?? 'ok';
   const usage = {
     input_tokens: 10,

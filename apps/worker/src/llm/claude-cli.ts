@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -61,9 +61,12 @@ function run(
   args: string[],
   input: string,
   signal?: AbortSignal,
+  files: ReadonlyArray<{ name: string; bytes: Buffer }> = [],
 ): Promise<CliRun> {
   // An empty working directory: the repository's CLAUDE.md and settings never leak into prompts.
+  // Images for the request are the only files in it.
   const cwd = mkdtempSync(join(tmpdir(), 'intelligo-claude-'));
+  for (const file of files) writeFileSync(join(cwd, file.name), file.bytes);
   return new Promise((resolve, reject) => {
     const child = spawn(options.path, args, {
       cwd,
@@ -111,9 +114,11 @@ export class ClaudeCliLlm implements LlmClient {
   }
 
   async json<T>(request: JsonRequest<T>): Promise<JsonResult<T>> {
-    if (request.images && request.images.length > 0) {
-      throw new LlmConfigError('Mode CLI belum mendukung gambar di permintaan JSON.');
-    }
+    // Images go into the empty working directory and the model may only Read files there.
+    const files = (request.images ?? []).map((image, index) => ({
+      name: `gambar-${index + 1}.${image.mediaType === 'image/png' ? 'png' : 'jpg'}`,
+      bytes: Buffer.from(image.data, 'base64'),
+    }));
     const args = [
       '-p',
       '--output-format',
@@ -125,15 +130,21 @@ export class ClaudeCliLlm implements LlmClient {
       '--json-schema',
       JSON.stringify(request.jsonSchema),
       '--tools',
-      '',
+      files.length > 0 ? 'Read' : '',
+      ...(files.length > 0 ? ['--allowedTools', 'Read'] : []),
       '--no-session-persistence',
       '--strict-mcp-config',
     ];
     const messages: LlmMessage[] = [];
-    let prompt = request.prompt;
+    const intro =
+      files.length > 0
+        ? `Sebelum menjawab, buka dan lihat gambar berikut dengan tool Read (path relatif dari folder kerja): ${files.map((f) => `./${f.name}`).join(', ')}.\n\n`
+        : '';
+    const basePrompt = `${intro}${request.prompt}`;
+    let prompt = basePrompt;
     let lastError = '';
     for (let attempt = 0; attempt < 2; attempt++) {
-      const out = await run(this.options, args, prompt, request.signal);
+      const out = await run(this.options, args, prompt, request.signal, files);
       const parsed = CliResult.safeParse(safeJson(out.stdout));
       const text = `${parsed.success ? (parsed.data.result ?? '') : out.stdout} ${out.stderr}`;
       if (!parsed.success || parsed.data.is_error || out.code !== 0) {
@@ -168,7 +179,7 @@ export class ClaudeCliLlm implements LlmClient {
       const result = validateJson(request.schema, candidate);
       if (result.ok) return { value: result.value, messages };
       lastError = result.error;
-      prompt = `${request.prompt}\n\nJawaban sebelumnya tidak valid: ${result.error}. Balas ulang hanya dengan JSON yang valid sesuai skema.`;
+      prompt = `${basePrompt}\n\nJawaban sebelumnya tidak valid: ${result.error}. Balas ulang hanya dengan JSON yang valid sesuai skema.`;
     }
     return { value: null, messages, error: lastError };
   }

@@ -38,6 +38,25 @@ describe('ClaudeCliLlm', () => {
     expect(call.args).toContain('--no-session-persistence');
   });
 
+  it('puts images in the working folder and allows only Read', async () => {
+    const result = await llm('ok').json({
+      ...request,
+      images: [{ mediaType: 'image/jpeg', data: Buffer.from('jpg').toString('base64') }],
+    });
+    expect(result.value).toEqual({ ok: true });
+    const call = JSON.parse(readFileSync(LOG, 'utf8').trim()) as {
+      args: string[];
+      stdin: string;
+      files: string[];
+    };
+    expect(call.files).toEqual(['gambar-1.jpg']);
+    expect(call.args).toEqual(
+      expect.arrayContaining(['--tools', 'Read', '--allowedTools', 'Read']),
+    );
+    expect(call.stdin).toContain('./gambar-1.jpg');
+    expect(call.stdin).toContain('Tulis caption.');
+  });
+
   it('retries once with the validation error when the answer is not valid JSON', async () => {
     const result = await llm('invalid-once').json(request);
     expect(result.value).toEqual({ ok: true });
