@@ -38,8 +38,10 @@ type Style = Record<string, string | number>;
 
 const PAD = 88;
 const INNER = SLIDE_WIDTH - PAD * 2;
-/** Picture height on a text-first page, small enough to keep the text dominant. */
-const TEXT_FIRST_ART_HEIGHT = 360;
+/** Crop height for a text-first picture; on the page it stretches to fill the free space. */
+const TEXT_FIRST_ART_HEIGHT = 420;
+/** Smallest picture height on a text-first page; the text shrinks before the picture does. */
+const TEXT_FIRST_ART_MIN = 300;
 
 /** Plain element objects (no React runtime): satori only needs type, props, and key. */
 const el = (
@@ -192,9 +194,9 @@ function textFirstElement(
               flexWrap: 'wrap',
               backgroundColor: panel,
               borderRadius: 28,
-              padding: '30px 40px',
+              padding: illustration ? '22px 32px' : '30px 40px',
               boxSizing: 'border-box',
-              fontSize: 46,
+              fontSize: illustration ? 36 : 46,
               fontWeight: 800,
               color: dark ? BRAND.white : BRAND.navy,
             },
@@ -202,21 +204,20 @@ function textFirstElement(
           )
         : el('div', {}),
       // A picture asked for in a revision sits under the text, inside the same margins.
+      // It fills whatever room the text leaves (never squashed into a strip), with a minimum.
       illustration
-        ? el(
-            'img',
-            {
-              width: INNER,
-              height: TEXT_FIRST_ART_HEIGHT,
-              borderRadius: 28,
-              marginTop: 40,
-              objectFit: 'cover',
-            },
-            undefined,
-            { src: illustration, width: INNER, height: TEXT_FIRST_ART_HEIGHT },
-          )
+        ? el('div', {
+            width: INNER,
+            flexGrow: 1,
+            minHeight: TEXT_FIRST_ART_MIN,
+            marginTop: 32,
+            borderRadius: 28,
+            backgroundImage: `url(${illustration})`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+          })
         : el('div', {}),
-      el('div', { flexDirection: 'column', marginTop: 'auto', width: INNER }, [
+      el('div', { flexDirection: 'column', marginTop: illustration ? 24 : 'auto', width: INNER }, [
         el('div', { fontSize: 32, fontWeight: 600, color: soft }, counter),
         el('div', { height: 2, backgroundColor: soft, marginTop: 20, opacity: 0.6 }),
         el(
