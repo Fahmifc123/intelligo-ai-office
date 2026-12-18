@@ -123,6 +123,11 @@ export function waReplyHelp(code: string, stage: 'brief' | 'final', group = fals
         ]
       : [`Jadwal tayang (opsional, WIB), contoh: ${prefix}SETUJU ${code} 20/12 19:00`]),
     `${prefix}REVISI ${code} <catatan revisi>`,
+    ...(stage === 'final'
+      ? [
+          `Revisi slide tertentu, contoh: ${prefix}REVISI ${code} slide 1,3 rapikan kalimat dan tambah gambar`,
+        ]
+      : []),
     `${prefix}TOLAK ${code}`,
     stage === 'brief'
       ? 'Produksi baru dimulai setelah disetujui.'

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
-import { ContentBrief, type ContentItemRow } from '@intelligo/shared';
+import { ContentBrief, parseSlideTargets, type ContentItemRow } from '@intelligo/shared';
 import type { WorkerEnv } from '@intelligo/shared/env';
 import type { Db } from '../../lib/db';
 import { createImageClient, type ImageClient } from '../../llm/image';
@@ -78,11 +78,15 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
           item,
           ctx.orgId,
           previousSlides,
-          await contactSheet(pages),
+          pages,
+          contactSheet,
+          pages.length,
         );
       }
       const brief = direction?.brief ?? ContentBrief.parse(item.brief);
       const design = buildDesign(item.title, brief, classData, item.format, item.design_style);
+      // Slides named in the note ("slide 1,3"), 0-based; empty means the whole carousel.
+      const targets = new Set(parseSlideTargets(item.review_notes ?? '').slides.map((n) => n - 1));
       const requested = new Set(
         (direction?.picture_slides ?? [])
           .map((n) => n - 1)
@@ -132,7 +136,7 @@ export function designerHandler(deps: DesignerDeps): StageHandler {
       const reused: Record<string, string> = {};
       const cached = async (index: number): Promise<boolean> => {
         const url = previous.success ? previous.data[String(index)] : undefined;
-        if (!url || direction?.redraw) return false;
+        if (!url || (direction?.redraw && (targets.size === 0 || targets.has(index)))) return false;
         try {
           illustrations.set(index, {
             bytes: await deps.media.read(url),

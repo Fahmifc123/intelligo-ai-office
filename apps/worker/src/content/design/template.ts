@@ -127,7 +127,7 @@ function buildIllustrated(
   const cover: SlideSpec = {
     kind: 'cover',
     heading: (brief.hooks[0] ?? title).slice(0, 90),
-    body: (cls?.nama_kelas ?? title).slice(0, 260),
+    body: (brief.subtitle || cls?.nama_kelas || title).slice(0, 260),
     facts: [facts.date ? `Mulai ${facts.date}` : ''].filter(Boolean),
     background: BRAND.navy,
     text: BRAND.white,

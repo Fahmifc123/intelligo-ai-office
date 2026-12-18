@@ -459,6 +459,13 @@ function ContentCard({
 }) {
   const [note, setNote] = useState('');
   const [revising, setRevising] = useState(false);
+  // Slides picked for a final-gate revision (1-based); sent as "slide 1,3 ..." like on WhatsApp.
+  const [picked, setPicked] = useState<number[]>([]);
+  const togglePick = (n: number): void =>
+    setPicked((current) =>
+      current.includes(n) ? current.filter((x) => x !== n) : [...current, n].sort((a, b) => a - b),
+    );
+  const revisionNote = (picked.length > 0 ? `slide ${picked.join(',')} ` : '') + note.trim();
   const [schedule, setSchedule] = useState(toWibInput(item.scheduled_at));
   const [styleChoice, setStyleChoice] = useState<DesignStyle>(item.design_style);
   const [backendChoice, setBackendChoice] = useState<ImageBackend | ''>(item.image_backend ?? '');
@@ -592,15 +599,61 @@ function ContentCard({
             </div>
           ) : null}
           {revising ? (
-            <label className="grid gap-1 text-xs font-semibold">
-              Catatan revisi
-              <textarea
-                rows={2}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                className="rounded-lg border border-line bg-surface-2 px-2 py-1.5 text-sm font-normal"
-              />
-            </label>
+            <div className="grid gap-2 rounded-lg border border-line p-2">
+              {item.status === 'awaiting_approval' && item.asset_urls.length > 0 ? (
+                <div className="grid gap-1">
+                  <span className="text-xs font-semibold">
+                    Pilih slide yang direvisi{' '}
+                    <span className="font-normal text-muted">
+                      (kosongkan untuk merevisi seluruh carousel)
+                    </span>
+                  </span>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {item.asset_urls.map((url, i) => {
+                      const n = i + 1;
+                      const on = picked.includes(n);
+                      return (
+                        <button
+                          key={url}
+                          type="button"
+                          aria-pressed={on}
+                          aria-label={`Slide ${n}`}
+                          onClick={() => togglePick(n)}
+                          className={`relative overflow-hidden rounded-md border-2 ${on ? 'border-accent' : 'border-transparent opacity-70 hover:opacity-100'}`}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={url} alt={`Pratinjau slide ${n}`} className="block w-full" />
+                          <span
+                            className={`absolute left-1 top-1 rounded-full px-1.5 text-[10px] font-bold ${on ? 'bg-accent text-accent-ink' : 'bg-surface text-ink'}`}
+                          >
+                            {n}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <span className="text-xs text-muted">
+                    {picked.length > 0
+                      ? `Slide ${picked.join(', ')} dikirim beserta pratinjaunya; slide lain tidak diubah.`
+                      : 'Semua slide boleh diubah. Pratinjau seluruh carousel tetap dikirim.'}
+                  </span>
+                </div>
+              ) : null}
+              <label className="grid gap-1 text-xs font-semibold">
+                Prompt revisi
+                <textarea
+                  rows={4}
+                  value={note}
+                  maxLength={980}
+                  placeholder="Contoh: rapikan kalimat salah kaprah, tambahkan 1 gambar laptop dengan grafik"
+                  onChange={(e) => setNote(e.target.value)}
+                  className="rounded-lg border border-line bg-surface-2 px-2 py-1.5 text-sm font-normal"
+                />
+                <span className="justify-self-end font-normal text-muted">
+                  {revisionNote.length}/1000
+                </span>
+              </label>
+            </div>
           ) : null}
           <div className="flex flex-wrap gap-2">
             <button
@@ -637,7 +690,9 @@ function ContentCard({
               disabled={pending}
               onClick={() =>
                 revising
-                  ? run(() => decideContent({ contentId: item.id, decision: 'revise', note }))
+                  ? run(() =>
+                      decideContent({ contentId: item.id, decision: 'revise', note: revisionNote }),
+                    )
                   : setRevising(true)
               }
               className="rounded-full border border-line px-4 py-1.5 text-sm font-semibold"

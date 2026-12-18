@@ -148,8 +148,33 @@ export const ContentBrief = z.object({
     .min(1)
     .max(10),
   cta: z.string().min(1).max(200),
+  /** Small line on the cover; the content title is used when empty. */
+  subtitle: z.string().max(240).optional(),
 });
 export type ContentBrief = z.infer<typeof ContentBrief>;
+
+/**
+ * Slides a revision note points at, written as "slide 1,3 ..." (also "slide 2-4" or
+ * "slide 1 dan 3") at the start of the note, from the dashboard or WhatsApp. Numbers start at 1.
+ */
+export function parseSlideTargets(note: string): { slides: number[]; rest: string } {
+  const match = /^\s*slides?\s+((?:\d+\s*(?:-\s*\d+)?\s*(?:,|dan|&)?\s*)+)(.*)$/is.exec(note);
+  if (!match) return { slides: [], rest: note.trim() };
+  const slides = new Set<number>();
+  for (const part of (match[1] ?? '').split(/,|dan|&/i)) {
+    const range = /(\d+)\s*(?:-\s*(\d+))?/.exec(part);
+    if (!range) continue;
+    const from = Number(range[1]);
+    const to = range[2] ? Number(range[2]) : from;
+    for (let n = Math.min(from, to); n <= Math.max(from, to) && n <= 10; n++) {
+      if (n >= 1) slides.add(n);
+    }
+  }
+  return {
+    slides: [...slides].sort((a, b) => a - b),
+    rest: (match[2] ?? '').replace(/^[\s:;.-]+/, '').trim(),
+  };
+}
 
 /** One human decision or note on a campaign (who, when, which gate, what). */
 export const HumanNote = z.object({
